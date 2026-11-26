@@ -1,0 +1,16 @@
+# Java / Maven
+target/
+**/target/
+*.class
+
+# Local credentials and environment files
+.env
+.env.*
+!.env.example
+
+# IDE and operating-system noise
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
