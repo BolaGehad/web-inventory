@@ -404,7 +404,9 @@ class InventoryAuthenticationHttpIntegrationTest {
         assertEquals(HttpStatus.OK.value(),movements.statusCode(),movements.body());
         assertEquals(3,UUID_PATTERN.matcher(movements.body()).results().count());
         assertTrue(movements.body().contains("RCV-11"));
-        assertEquals(1,thresholdEventCount(productId));
+        assertEquals(2,thresholdEventCount(productId));
+        assertTrue(thresholdRecipientsInclude(productId, MANAGER_EMAIL));
+        assertTrue(thresholdRecipientsInclude(productId, ADMIN_EMAIL));
         HttpResponse<String> crossBranch=getWithTokenAndBranch("/api/v1/stock-movements",staffToken,managerBranchId);
         assertEquals(HttpStatus.NOT_FOUND.value(),crossBranch.statusCode());
     }
@@ -439,6 +441,7 @@ class InventoryAuthenticationHttpIntegrationTest {
     private void dropRejectMovementTrigger() throws Exception {executeSql("DROP TRIGGER reject_stock_test_movement ON stock_movements; DROP FUNCTION reject_stock_test_movement()");}
     private int movementCount(UUID branchId,UUID productId) throws Exception {try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.prepareStatement("SELECT COUNT(*) FROM stock_movements WHERE branch_id=? AND product_id=?")){s.setObject(1,branchId);s.setObject(2,productId);try(ResultSet r=s.executeQuery()){r.next();return r.getInt(1);}}}
     private int thresholdEventCount(UUID productId) throws Exception {try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.prepareStatement("SELECT COUNT(*) FROM outbox_events WHERE aggregate_id=? AND event_type='STOCK_THRESHOLD_TRANSITION'")){s.setObject(1,productId);try(ResultSet r=s.executeQuery()){r.next();return r.getInt(1);}}}
+    private boolean thresholdRecipientsInclude(UUID productId,String email) throws Exception {try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.prepareStatement("SELECT bool_or(jsonb_exists(payload->'recipientUserIds',(SELECT id::text FROM users WHERE email=?))) FROM outbox_events WHERE aggregate_id=? AND event_type='STOCK_THRESHOLD_TRANSITION'")){s.setString(1,email);s.setObject(2,productId);try(ResultSet r=s.executeQuery()){r.next();return r.getBoolean(1);}}}
 
     private HttpResponse<String> postLogin(String email, String password) throws Exception {
         String json = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";

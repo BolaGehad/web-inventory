@@ -8,7 +8,9 @@ sequenceDiagram
   User->>React: Open notification center
   React->>CloudFront: GET /api/notifications
   CloudFront->>Gateway: Forward notification request
+  Gateway->>Gateway: Validate Inventory JWT signature, issuer, audience
   Gateway->>Lambda: Invoke list handler
+  Lambda->>Lambda: Read subject UUID from authorizer claims
   Lambda->>DB: Query recipient notifications + unread count
   DB-->>Lambda: Notification page
   Lambda-->>Gateway: Response

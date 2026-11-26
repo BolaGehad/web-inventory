@@ -15,7 +15,7 @@ import java.util.UUID;
   Branch branch=branches.requireActiveBranch(actorId,admin,branchId);StockRepository.ProductStock product=repository.lockOrCreate(branch.id(),productId).orElseThrow(()->new StockNotFoundException(productId));
   BigDecimal before=product.quantity(),after=StockRules.after(before,delta);String oldStatus=StockRules.threshold(before,product.minimum()),newStatus=StockRules.threshold(after,product.minimum());
   repository.updateQuantity(branch.id(),productId,after);StockMovement movement=repository.insertMovement(branch.id(),branch.name(),productId,product.sku(),product.name(),actorId,type,delta,before,after,reference,reason);
-  if(!newStatus.equals(oldStatus)&&!newStatus.equals("IN_STOCK"))repository.addThresholdEvent(productId,branch.id(),branch.code(),UUID.randomUUID().toString(),newStatus,after,product.minimum(),movement);
+  if(!newStatus.equals(oldStatus))repository.addThresholdEvent(productId,branch.id(),branch.code(),UUID.randomUUID().toString(),newStatus,after,product.minimum(),movement);
   return new StockResult(productId,product.sku(),product.name(),branch.id(),before,delta,after,product.minimum(),movement);
  }
  @Transactional(readOnly=true) public List<StockMovement> movements(UUID actorId,boolean admin,UUID branchId,UUID productId,int limit){Branch branch=branches.requireActiveBranch(actorId,admin,branchId);if(limit<1||limit>200)throw new IllegalArgumentException("Limit must be between 1 and 200");return repository.movements(branch.id(),productId,limit);}
