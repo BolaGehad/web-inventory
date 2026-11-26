@@ -5,11 +5,15 @@ import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
 import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
 import com.apex.inventory.InventoryManagementApplication;
+import com.apex.inventory.outbox.OutboxEvent;
+import com.apex.inventory.outbox.OutboxRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpHeaders;
@@ -80,6 +84,9 @@ class InventoryAuthenticationHttpIntegrationTest {
     @LocalServerPort
     private int port;
 
+    @Autowired private JdbcTemplate jdbc;
+    @Autowired private OutboxRepository outbox;
+
     private UUID managerBranchId;
     private UUID staffBranchId;
     private String managerBranchCode;
@@ -130,6 +137,27 @@ class InventoryAuthenticationHttpIntegrationTest {
         HttpResponse<String> authorized = getWithToken("/api/test-auth/manager", token);
         assertEquals(HttpStatus.OK.value(), authorized.statusCode());
         assertEquals("manager access", authorized.body());
+    }
+
+    @Test
+    void outboxClaimsAreExclusiveAndFailedInvocationsCanBeRetried() {
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO outbox_events(id,event_type,aggregate_id,payload) VALUES(?,?,?,?::jsonb)",
+                id, "TEST_EVENT", UUID.randomUUID(), "{\"eventId\":\"" + id + "\"}");
+        var claimed = outbox.claim(10, java.time.Duration.ofSeconds(30));
+        OutboxEvent event = claimed.stream().filter(item -> item.id().equals(id)).findFirst().orElseThrow();
+        assertTrue(outbox.claim(10, java.time.Duration.ofSeconds(30)).stream().noneMatch(item -> item.id().equals(id)));
+
+        outbox.markFailed(event, new IllegalStateException("temporary invoke error"));
+        assertEquals("PENDING", jdbc.queryForObject("SELECT status FROM outbox_events WHERE id=?", String.class, id));
+        assertEquals(1, jdbc.queryForObject("SELECT attempt_count FROM outbox_events WHERE id=?", Integer.class, id));
+
+        jdbc.update("UPDATE outbox_events SET next_attempt_at=CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id=?", id);
+        OutboxEvent retry = outbox.claim(10, java.time.Duration.ofSeconds(30)).stream()
+                .filter(item -> item.id().equals(id)).findFirst().orElseThrow();
+        outbox.markAccepted(retry);
+        assertEquals("DISPATCHED", jdbc.queryForObject("SELECT status FROM outbox_events WHERE id=?", String.class, id));
+        assertEquals(2, jdbc.queryForObject("SELECT attempt_count FROM outbox_events WHERE id=?", Integer.class, id));
     }
 
     @Test
