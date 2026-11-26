@@ -11,7 +11,7 @@ The owner supplied Stitch HTML/PNG exports and a design system. The React fronte
 ## Current implementation
 
 - `frontend/`: responsive React/Vite Stitch-aligned application with login, branch selection/management, products, categories, stock operations, movement history, reports, notifications, and users routes. Implemented endpoints are live; unfinished service pages report unavailable/empty states without sample records.
-- `services/inventory-service`: Spring Boot Inventory service with authentication/JWT, branch membership/access, shared product/category catalogue, branch-scoped inventory, stock movement endpoints, and Flyway migrations.
+- `services/inventory-service`: Spring Boot Inventory service with authentication/JWT, branch membership/access, shared product/category catalogue, branch-scoped inventory, stock movement endpoints, dashboard summaries, branch-aware reporting, and Flyway migrations.
 - `services/notification-service`: Java 21 Notification Lambda event/API handlers, idempotent notification persistence, JWT-authorized notification inbox APIs, SAM deployment template, and its own Flyway migrations.
 - services/database-support: database-target validation shared by both deployable services.
 - services/database-integration-tests: disposable PostgreSQL integration tests for the two migration sets and access boundaries.
@@ -20,7 +20,7 @@ The Inventory service owns inventory_db. The Notification Lambda owns notificati
 
 Inventory login and JWT configuration are documented in `docs/architecture/authentication.md`. Branch scope is defined in `docs/architecture/branch-scope.md`; catalogue and stock APIs are defined in `docs/architecture/catalogue-api.md` and `docs/architecture/stock-api.md`. The authentication implementation uses RS256 so a compatible API Gateway JWT authorizer can fetch public signing keys from the Inventory service JWKS metadata.
 
-The Inventory service has a leased transactional outbox dispatcher that asynchronously invokes the Notification Lambda. Notification APIs implement the React inbox routes and scope data to the JWT subject. `infra/cloudfront-s3/template.yaml` provisions private S3 SPA hosting with CloudFront API routing. Dashboard aggregation, reports, administrative user provisioning, and a unified local runtime/deployment have not been completed. The complete application is not yet deployed or running as one stack.
+The Inventory service has a leased transactional outbox dispatcher that asynchronously invokes the Notification Lambda. Notification APIs implement the React inbox routes and scope data to the JWT subject. `infra/cloudfront-s3/template.yaml` provisions private S3 SPA hosting with CloudFront API routing. Administrative user provisioning and a unified local runtime/deployment have not been completed. The complete application is not yet deployed or running as one stack.
 
 ## Build and verification
 
