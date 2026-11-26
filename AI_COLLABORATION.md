@@ -51,24 +51,24 @@
 
 | Agent | Task branch | Base commit | Commit(s) | PR | Status |
 |---|---|---|---|---|---|
-| Codex | `feat/database-foundation` | `d411359` | Pending | Local only; no push | IN PROGRESS |
+| Codex | `feat/database-foundation` | `d411359` | `7df053c` | Local merge `378828a`; no push | COMPLETE |
 
 ## Current project status
 
-**Overall status:** Architecture diagram source package prepared. Backend implementation status must be verified directly in the repository; do not infer implementation completion from the diagrams.
+**Overall status:** Repository reconnaissance is complete. Database foundation is implemented and merged locally. No changes have been pushed.
 
 **Current active task:** No task is claimed by default. Claim below before beginning.
 
-**Known verification status of diagram sources:** Source files are packaged. Mermaid/PlantUML renderer validation has not yet been confirmed. Render and inspect all files using available Mermaid/PlantUML tooling, then record the exact tool/version and pass/fail results here.
+**Known verification status of diagram sources:** Mermaid CLI 12.2.0 rendered 34/35 sources; `12_sequence_stock_operation.mmd` fails to parse because of a semicolon in a message. PlantUML validation remains unavailable because no renderer or JAR is installed.
 
 **Known open decisions / checks:**
-- Inspect the real repository and existing React UI/API calls before implementing endpoints.
-- Confirm actual Java/Spring Boot versions and build tool from repository files.
-- Confirm whether Docker/Testcontainers is available for PostgreSQL integration tests.
+- The repository contains static UI exports but no executable React source or UI/API calls to inspect.
+- The repository now uses Java 21, Spring Boot 4.2.0 and the Maven Wrapper 3.10.2.
+- Docker/Testcontainers is available; PostgreSQL 16.15 integration tests pass.
 - Confirm SAM local setup and Lambda runtime/handler conventions.
 - Confirm actual Nginx config and API Gateway route configuration.
 - Production Kubernetes provider and production topology remain undecided.
-- Confirm proposed ERD fields and constraints against migrations before applying schema changes.
+- The owner-approved database baseline is implemented in the V1 migrations.
 
 ## Active task claims
 
@@ -183,3 +183,11 @@ Append each handoff below using this template:
 - Remaining risks/blockers: no executable React frontend was present in the supplied repository; confirm/restore missing `DIAGRAM_GUIDE.md`; PlantUML renderer was unavailable during reconnaissance. API, authentication, Nginx, and frontend integration remain future roadmap slices and are intentionally untouched here.
 - Next exact action: commit this feature branch locally and merge it locally into `main`; do not push. Next roadmap slice should inspect/settle the API/auth contract against the architecture and the actual frontend when available.
 - Claim released / handed to: database foundation complete; no claim on the next slice.
+
+### 2026-11-26 17:29 UTC — Codex — local merge complete
+- Task: finish the owner-approved local-only Git workflow for the database foundation slice.
+- Branch and commits: feature commit `7df053c` on `feat/database-foundation`; no-fast-forward merge commit `378828a` on local `main`, based on initial baseline commit `d411359`.
+- Verification: unit and integration evidence is recorded above; no files changed during the merge.
+- Remote: no push performed. The empty GitHub origin has no `main` branch; local `main` no longer tracks the missing `origin/main` ref.
+- Next exact action: continue only with the next roadmap slice after checking the real frontend source/API contract when it becomes available; current checkout is local `main`.
+- Claim released / handed to: Slice 1 merged locally; no active claim.
