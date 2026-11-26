@@ -278,6 +278,59 @@ class InventoryAuthenticationHttpIntegrationTest {
         assertEquals(HttpStatus.FORBIDDEN.value(), staffInactiveList.statusCode());
     }
 
+    @Test
+    void catalogueOperationsEnforceRolesAndReturnBranchSpecificStock() throws Exception {
+        String managerToken = tokenFrom(postLogin(MANAGER_EMAIL, MANAGER_PASSWORD).body());
+        String staffToken = tokenFrom(postLogin(STAFF_EMAIL, STAFF_PASSWORD).body());
+        String categoryJson = "{\"name\":\"Dry Goods\",\"description\":\"Pantry products\"}";
+
+        HttpResponse<String> categoryCreated = sendJson("POST", "/api/v1/categories", managerToken, categoryJson);
+        assertEquals(HttpStatus.CREATED.value(), categoryCreated.statusCode(), categoryCreated.body());
+        UUID categoryId = UUID.fromString(UUID_PATTERN.matcher(categoryCreated.body()).results().findFirst().orElseThrow().group(1));
+        assertTrue(categoryCreated.body().contains("\"productCount\":0"));
+
+        HttpResponse<String> denied = sendJson("POST", "/api/v1/categories", staffToken,
+                "{\"name\":\"Staff category\"}");
+        assertEquals(HttpStatus.FORBIDDEN.value(), denied.statusCode());
+
+        HttpResponse<String> duplicate = sendJson("POST", "/api/v1/categories", managerToken, categoryJson);
+        assertEquals(HttpStatus.CONFLICT.value(), duplicate.statusCode());
+
+        HttpResponse<String> product = sendJson("POST", "/api/v1/products", managerToken,
+                managerBranchId, "{\"categoryId\":\"" + categoryId
+                        + "\",\"sku\":\"flour-01\",\"name\":\"Flour\",\"unitPrice\":2.50}");
+        assertEquals(HttpStatus.CREATED.value(), product.statusCode(), product.body());
+        assertTrue(product.body().contains("\"sku\":\"FLOUR-01\""));
+        assertTrue(product.body().contains("\"quantityOnHand\":0.000"));
+        assertTrue(product.body().contains("\"categoryName\":\"Dry Goods\""));
+        UUID productId = UUID.fromString(UUID_PATTERN.matcher(product.body()).results().findFirst().orElseThrow().group(1));
+        HttpResponse<String> categoryUpdated = sendJson("PATCH", "/api/v1/categories/" + categoryId,
+                managerToken, "{\"name\":\"Dry Pantry\"}");
+        assertEquals(HttpStatus.OK.value(), categoryUpdated.statusCode(), categoryUpdated.body());
+        assertTrue(categoryUpdated.body().contains("\"productCount\":1"));
+        HttpResponse<String> productUpdated = sendJson("PATCH", "/api/v1/products/" + productId,
+                managerToken, managerBranchId,
+                "{\"categoryId\":\"" + categoryId + "\",\"sku\":\"flour-01\",\"name\":\"Bread Flour\",\"unitPrice\":2.75}");
+        assertEquals(HttpStatus.OK.value(), productUpdated.statusCode(), productUpdated.body());
+        assertTrue(productUpdated.body().contains("Bread Flour"));
+        assertTrue(productUpdated.body().contains("\"categoryName\":\"Dry Pantry\""));
+        HttpResponse<String> invalidProduct = sendJson("PATCH", "/api/v1/products/" + productId,
+                managerToken, managerBranchId,
+                "{\"categoryId\":\"" + categoryId + "\",\"sku\":\"flour-01\",\"name\":\"Bread Flour\",\"unitPrice\":-1}");
+        assertEquals(HttpStatus.BAD_REQUEST.value(), invalidProduct.statusCode());
+
+        HttpResponse<String> ownBranchProducts = getWithTokenAndBranch("/api/v1/products", managerToken, managerBranchId);
+        HttpResponse<String> otherBranchProducts = getWithTokenAndBranch("/api/v1/products", staffToken, staffBranchId);
+        assertEquals(HttpStatus.OK.value(), ownBranchProducts.statusCode(), ownBranchProducts.body());
+        assertEquals(HttpStatus.OK.value(), otherBranchProducts.statusCode(), otherBranchProducts.body());
+        assertTrue(ownBranchProducts.body().contains("FLOUR-01"));
+        assertTrue(otherBranchProducts.body().contains("FLOUR-01"), "catalogue is shared between branches");
+        assertTrue(Pattern.compile("\"quantityOnHand\":0(?:\\.0+)?").matcher(otherBranchProducts.body()).find());
+
+        HttpResponse<String> missingContext = getWithToken("/api/v1/products", managerToken);
+        assertEquals(HttpStatus.BAD_REQUEST.value(), missingContext.statusCode());
+    }
+
     private HttpResponse<String> postLogin(String email, String password) throws Exception {
         String json = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
         HttpRequest request = HttpRequest.newBuilder(uri("/api/v1/auth/login"))
@@ -296,6 +349,22 @@ class InventoryAuthenticationHttpIntegrationTest {
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                 .GET()
                 .build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> getWithTokenAndBranch(String path, String token, UUID branchId) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(uri(path))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header("X-Branch-Id", branchId.toString()).GET().build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> sendJson(String method, String path, String token, UUID branchId, String json) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(uri(path))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header("X-Branch-Id", branchId.toString())
+                .header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(json)).build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
     }
 
