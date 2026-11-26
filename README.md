@@ -20,7 +20,7 @@ The Inventory service owns inventory_db. The Notification Lambda owns notificati
 
 Inventory login and JWT configuration are documented in `docs/architecture/authentication.md`. Branch scope is defined in `docs/architecture/branch-scope.md`; catalogue and stock APIs are defined in `docs/architecture/catalogue-api.md` and `docs/architecture/stock-api.md`. The authentication implementation uses RS256 so a compatible API Gateway JWT authorizer can fetch public signing keys from the Inventory service JWKS metadata.
 
-The Inventory service has a leased transactional outbox dispatcher that asynchronously invokes the Notification Lambda. Notification APIs implement the React inbox routes and scope data to the JWT subject. `infra/cloudfront-s3/template.yaml` provisions private S3 SPA hosting with CloudFront API routing. Administrative user provisioning and a unified local runtime/deployment have not been completed. The complete application is not yet deployed or running as one stack.
+The Inventory service has a leased transactional outbox dispatcher that asynchronously invokes the Notification Lambda. Notification APIs implement the React inbox routes and scope data to the JWT subject. Branch-aware dashboard and reports, plus administrator-only user provisioning and branch assignment are implemented. `infra/cloudfront-s3/template.yaml` provisions private S3 SPA hosting with CloudFront API routing. A unified local runtime/deployment has not been completed. The complete application is not yet deployed or running as one stack.
 
 ## Build and verification
 
