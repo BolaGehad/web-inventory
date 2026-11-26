@@ -99,6 +99,9 @@ public class BranchService {
 
     @Transactional(readOnly = true)
     public Branch requireActiveBranch(UUID actorUserId, boolean administrator, UUID branchId) {
+        if (branchId == null) {
+            throw new IllegalArgumentException("X-Branch-Id is required for branch-scoped inventory data");
+        }
         return (administrator
                 ? branchRepository.findById(branchId).filter(Branch::active)
                 : branchRepository.findAccessibleById(actorUserId, branchId))

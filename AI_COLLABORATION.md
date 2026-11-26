@@ -1,4 +1,4 @@
-# Apex Inventory — Shared AI Collaboration & Handoff
+# Apex Inventory â€” Shared AI Collaboration & Handoff
 
 > **This is the shared working memory for every AI agent.** Every agent must read it before starting and update it before handing work off. Do not rely on private chat history as the project record.
 
@@ -30,10 +30,10 @@
 
 ## Required instructions and sources
 
-- `AGENTS.md` — mandatory project-wide rules.
-- `.agent/skills/backend-development-lifecycle/SKILL.md` — mandatory analyze/research/implement/unit-test/integration-test/fix gate.
-- `DIAGRAM_GUIDE.md` — diagram reading order, catalogue, and consistency rules.
-- `mermaid/` and `plantuml/` — editable architecture source.
+- `AGENTS.md` â€” mandatory project-wide rules.
+- `.agent/skills/backend-development-lifecycle/SKILL.md` â€” mandatory analyze/research/implement/unit-test/integration-test/fix gate.
+- `DIAGRAM_GUIDE.md` â€” diagram reading order, catalogue, and consistency rules.
+- `mermaid/` and `plantuml/` â€” editable architecture source.
 
 ## Git repository governance
 
@@ -133,7 +133,7 @@ Record actual commands, environment, timestamps, exit codes, and concise output.
 Append each handoff below using this template:
 
 ```text
-### YYYY-MM-DD HH:MM UTC — <agent>
+### YYYY-MM-DD HH:MM UTC â€” <agent>
 - Task:
 - Files/modules changed:
 - Repository facts inspected:
@@ -148,7 +148,7 @@ Append each handoff below using this template:
 - Claim released / handed to:
 ```
 
-### 2026-11-26 16:48 UTC — Codex (repository bootstrap)
+### 2026-11-26 16:48 UTC â€” Codex (repository bootstrap)
 - Task: initialize the local clone from the supplied architecture package after the owner confirmed the repository and approved an initial `main` commit.
 - Files/modules changed: added the project overview, AGENTS instructions, collaboration log, lifecycle skill at its required path, complete diagram source package, reference-matched architecture specification and diagrams, static Stitch design archive, and root README.
 - Repository facts inspected: GitHub repository is public and empty (`isEmpty=true`, no default branch, no remote refs). Local clone: `D:\Restaurant-Inventory-Branches-Management-system`. No React source, backend source, migrations, build files, tests, Nginx, Lambda, or deployment manifests were present in the clone. Existing project materials came from `D:\Inventory_Management_System`.
@@ -162,35 +162,35 @@ Append each handoff below using this template:
 - Next exact action: commit this documentation baseline locally on `main`; create a dedicated feature branch for the first implementation slice; keep all work local per owner instruction.
 - Claim released / handed to: documentation bootstrap complete; no feature slice claimed yet.
 
-### 2026-11-26 16:50 UTC — Codex — task claim
-- Task: Slice 1 — database foundation, limited to decisions supported by the supplied architecture and a pair of service-owned schemas.
+### 2026-11-26 16:50 UTC â€” Codex â€” task claim
+- Task: Slice 1 â€” database foundation, limited to decisions supported by the supplied architecture and a pair of service-owned schemas.
 - Branch/base: `feat/database-foundation` from local `main` at `d411359`; all work stays local; no push.
 - Owned files/modules: `services/inventory-service/`, `services/notification-service/`, and this collaboration record.
 - Acceptance criteria: separate `inventory_db` and `notification_db` migration/configuration boundaries; separate credentials supplied through environment/configuration; no cross-database foreign keys or service access; migrations are repeatable and validated against PostgreSQL.
 - Tests planned: unit/config tests for ownership/configuration and integration tests applying each migration set to isolated PostgreSQL databases. Exact commands await official-version/toolchain research and Docker availability check.
 - Open schema concern: source ERDs disagree on `username` versus `email`, optional product fields, and role names; avoid resolving these silently.
 - Status: in progress; no implementation files edited yet.
-### 2026-11-26 16:51 UTC — Codex — owner decision recorded
+### 2026-11-26 16:51 UTC â€” Codex â€” owner decision recorded
 - Owner approved the proposed database baseline: email identity; roles; product unit price and decimal quantities; movement actor/type/before/after/reason/time; notification-owned tables with `(event_id, recipient_user_id)` idempotency; no cross-database foreign keys; preferences deferred until actual UI confirmation.
 - Research-selected local toolchain: Java 21 (installed), Spring Boot 4.2.0, Maven Wrapper 3.10.2, PostgreSQL 19, Flyway 13.12.2, Testcontainers 2.0.5. Official documentation confirms Java 21 is supported by Boot 4.2 and Lambda; Boot 4.2 supports Maven 3.6.3+; Flyway SQL migrations and PostgreSQL plugin; Testcontainers PostgreSQL + JUnit 5 support.
 - References: https://docs.spring.io/spring-boot/system-requirements.html ; https://docs.spring.io/spring-boot/4.2-SNAPSHOT/how-to/data-initialization.html ; https://maven.apache.org/download.cgi ; https://maven.apache.org/tools/wrapper/ ; https://documentation.red-gate.com/flyway/reference/database-driver-reference/postgresql-database ; https://java.testcontainers.org/modules/databases/postgres/ ; https://java.testcontainers.org/test_framework_integration/junit_5/ ; https://www.postgresql.org/about/press/ .
 - Docker Desktop 29.8.0 Linux engine is running for disposable PostgreSQL integration tests. No production credentials or databases will be used.
 
-### 2026-11-26 17:27 UTC — Codex — database foundation complete
+### 2026-11-26 17:27 UTC â€” Codex â€” database foundation complete
 - Task: implement the first roadmap slice for separate Inventory and Notification PostgreSQL databases, ownership validation, and V1 schema migrations.
 - Files/modules changed: Maven multi-module build and wrapper; `database-support`; `inventory-service`; `notification-service`; `database-integration-tests`; PostgreSQL provisioning SQL; environment example, Git ignore, README, database configuration guide, and this log.
 - Repository facts inspected: repository has no React source; only static design exports are available. Inventory deployable app supplies a Spring Boot entry point and guarded Flyway configuration; Notification config is kept in its own module. No Nginx integration or API contract was added in this database slice.
 - Architecture/API/schema decisions: followed the owner's approved baseline (email identity, roles, product price/decimal quantities, stock movement actor/type/before/after/reason/time; notification-owned tables with `(event_id, recipient_user_id)` idempotency; no cross-database foreign keys; defer notification preferences). Migration test uses PostgreSQL 16.15 (`postgres:16-alpine`), an already cached version supported by the Flyway configuration; an attempted PostgreSQL 18 image pull stalled, and PostgreSQL 19 produced a Flyway newer-than-verified warning despite passing.
-- Unit tests: `.\mvnw.cmd -B -ntp -pl services/database-support,services/inventory-service,services/notification-service -am test` — PASS, exit 0, 11 tests.
-- Integration tests: `.\mvnw.cmd -B -ntp -pl services/database-integration-tests -am test` — PASS, exit 0, all module unit suites plus 5 PostgreSQL 16.15 integration tests.
-- Other checks: `git diff --check` — PASS (line-ending normalization warnings only). Docker Desktop 29.8.0. Tests use disposable Testcontainers and hard-coded fixture credentials only; no secrets or external DBs used.
+- Unit tests: `.\mvnw.cmd -B -ntp -pl services/database-support,services/inventory-service,services/notification-service -am test` â€” PASS, exit 0, 11 tests.
+- Integration tests: `.\mvnw.cmd -B -ntp -pl services/database-integration-tests -am test` â€” PASS, exit 0, all module unit suites plus 5 PostgreSQL 16.15 integration tests.
+- Other checks: `git diff --check` â€” PASS (line-ending normalization warnings only). Docker Desktop 29.8.0. Tests use disposable Testcontainers and hard-coded fixture credentials only; no secrets or external DBs used.
 - Failures and root causes: PostgreSQL driver was initially runtime-only though notification datasource factory compiles against `PGSimpleDataSource`; a datasource URL test asserted the unnormalized URL; PostgreSQL 18 image pull stalled.
 - Fixes applied: made notification PostgreSQL driver a compile dependency; tested normalized datasource database name; used cached PostgreSQL 16.15 image after 18 stalled. Earlier pre-research trial on PostgreSQL 19 also passed 5/5 integration checks, but final repeatable test target is PostgreSQL 16.15.
 - Remaining risks/blockers: no executable React frontend was present in the supplied repository; confirm/restore missing `DIAGRAM_GUIDE.md`; PlantUML renderer was unavailable during reconnaissance. API, authentication, Nginx, and frontend integration remain future roadmap slices and are intentionally untouched here.
 - Next exact action: commit this feature branch locally and merge it locally into `main`; do not push. Next roadmap slice should inspect/settle the API/auth contract against the architecture and the actual frontend when available.
 - Claim released / handed to: database foundation complete; no claim on the next slice.
 
-### 2026-11-26 17:29 UTC — Codex — local merge complete
+### 2026-11-26 17:29 UTC â€” Codex â€” local merge complete
 - Task: finish the owner-approved local-only Git workflow for the database foundation slice.
 - Branch and commits: feature commit `7df053c` on `feat/database-foundation`; no-fast-forward merge commit `378828a` on local `main`, based on initial baseline commit `d411359`.
 - Verification: unit and integration evidence is recorded above; no files changed during the merge.
@@ -198,8 +198,8 @@ Append each handoff below using this template:
 - Next exact action: continue only with the next roadmap slice after checking the real frontend source/API contract when it becomes available; current checkout is local `main`.
 - Claim released / handed to: Slice 1 merged locally; no active claim.
 
-### 2026-11-26 17:29 UTC — Codex — auth/RBAC task claim
-- Task: Slice 2 — Inventory-owned authentication and RBAC foundation.
+### 2026-11-26 17:29 UTC â€” Codex â€” auth/RBAC task claim
+- Task: Slice 2 â€” Inventory-owned authentication and RBAC foundation.
 - Branch/base: `feat/inventory-auth` from local `main` at `c2a8042`; owner-directed local-only work, no push.
 - Owned files/modules: `services/inventory-service/`, its tests and migrations if contract decisions require them, and this shared handoff.
 - Architecture sources reviewed: project overview roles and identity/access section; full Mermaid authentication sequence and logical ERD; PlantUML user/role domain model; reference-matched authentication sequence and domain model. Contract overlap: `/api/v1/auth/login` is established; email identity is owner-approved; token response differs across diagrams, and the actual React source is absent.
@@ -212,27 +212,27 @@ Append each handoff below using this template:
 - Status: implementation and tests complete; local commit/merge remains.
 - Claim released / handed to: this slice is ready for local commit and merge; no push.
 
-### 2026-11-26 17:55 UTC — Codex — authentication/RBAC slice verified
+### 2026-11-26 17:55 UTC â€” Codex â€” authentication/RBAC slice verified
 - Task: implement Inventory-owned login, RS256 access tokens, role authorities and public JWKS/discovery metadata.
 - Files/modules changed: Inventory auth controller/service/repository/DTOs; JWT key/encoder/decoder/security configuration; discovery endpoints; Inventory V2 role/email migration; Testcontainers HTTP integration tests; database integration test resources; environment example; README and auth/database configuration docs; collaboration log.
 - Repository/architecture facts: documented login path is `POST /api/v1/auth/login`; owner confirmed access-token-only JSON and the three project role identifiers. Native API Gateway JWT authorizers require RSA/ECDSA and issuer OIDC discovery/JWKS; this is why signing uses RS256. No executable React frontend or Nginx config exists in the repository, so UI response compatibility remains unverified.
-- Unit tests: `.\mvnw.cmd -B -ntp -pl services/database-support,services/inventory-service -am test` — PASS, 13 Inventory/database-support unit tests at the time of that run. The final clean package reran all test suites after the HTTP integration test was moved into the Inventory test source set.
-- HTTP/security integration tests: `InventoryAuthenticationHttpIntegrationTest` — 6 passed on Testcontainers PostgreSQL 16.15; verified email normalization, login/profile, disabled/unknown/wrong-password responses, bearer validation, audience enforcement, RBAC and public-only JWKS.
-- Database integration tests: `DatabaseMigrationTest` — 6 passed on PostgreSQL 16.15; verified both service migration sets, seeded role IDs, case-insensitive email uniqueness, schema constraints, database separation, notification idempotency and lifecycle fields.
-- Full build: `.\mvnw.cmd -B -ntp clean package` — PASS, exit 0; 33 tests total (21 unit, 12 integration) and five modules packaged. Docker Desktop 29.8.0; Java 21.0.11; Maven Wrapper 3.10.2.
+- Unit tests: `.\mvnw.cmd -B -ntp -pl services/database-support,services/inventory-service -am test` â€” PASS, 13 Inventory/database-support unit tests at the time of that run. The final clean package reran all test suites after the HTTP integration test was moved into the Inventory test source set.
+- HTTP/security integration tests: `InventoryAuthenticationHttpIntegrationTest` â€” 6 passed on Testcontainers PostgreSQL 16.15; verified email normalization, login/profile, disabled/unknown/wrong-password responses, bearer validation, audience enforcement, RBAC and public-only JWKS.
+- Database integration tests: `DatabaseMigrationTest` â€” 6 passed on PostgreSQL 16.15; verified both service migration sets, seeded role IDs, case-insensitive email uniqueness, schema constraints, database separation, notification idempotency and lifecycle fields.
+- Full build: `.\mvnw.cmd -B -ntp clean package` â€” PASS, exit 0; 33 tests total (21 unit, 12 integration) and five modules packaged. Docker Desktop 29.8.0; Java 21.0.11; Maven Wrapper 3.10.2.
 - Failures and root causes: an initial JWT unit-test instant was expired against the decoder's system clock; a non-URL issuer was invalid; an integration fixture attempted to insert users before Flyway ran; the first package run exposed Spring Boot's repackaged jar layout when integration tests depended on application classes.
 - Fixes applied: fixed-clock timestamp validator and HTTPS issuer; moved fixture seeding after context migration; moved HTTP integration tests into the Inventory service test source set; copied migration resources directly into the DB integration-test module rather than depending on the repackaged executable jar. Final clean package passes.
 - Remaining risks/blockers: login response and role semantics have not been checked against the missing frontend. The repository does not yet provide user registration or an administrative user-provisioning API; account provisioning remains an operator/integration task. Issuer/JWKS paths must be exposed publicly through eventual deployment routing before API Gateway uses them.
 - Next exact action at that time: commit `feat/inventory-auth` locally and merge it into local `main`; no push.
 - Claim released / handed to: authentication/RBAC slice implementation and tests complete.
 
-### 2026-11-26 17:56 UTC — Codex — local authentication merge complete
+### 2026-11-26 17:56 UTC â€” Codex â€” local authentication merge complete
 - Branch and commits: feature commit `6db8ba2` on `feat/inventory-auth`; no-fast-forward merge commit `e6cd31b` on local `main`, based on `c2a8042`.
 - Verification: clean package gate passed before merge; merge introduced no additional file changes.
 - Remote: no push performed per owner direction; local `main` has no upstream tracking branch.
 - Next exact action: start the next roadmap slice on a new local feature branch. Keep the missing React source, initial user provisioning, Nginx/API Gateway routing, and notification authorization contract visible before implementing their dependent routes.
 - Claim released / handed to: authentication/RBAC foundation merged locally; no active claim.
-### 2026-11-26 — Codex — React UI alignment claim
+### 2026-11-26 â€” Codex â€” React UI alignment claim
 - Task: implement the supplied Stitch UI as the product frontend and correct gaps against the Apex Inventory capabilities/roadmap.
 - Branch/base: `feat/react-frontend-foundation` from local `main` at `a26955a`; local-only per owner direction, no push.
 - Owned paths: new frontend package, Stitch design reference, architecture documentation/diagram source, and this handoff; backend slices must follow lifecycle tests.
@@ -242,12 +242,12 @@ Append each handoff below using this template:
 - Owner decision: add branch-scoped inventory and access. Proposed model for the next database slice: shared product/category catalogue; stock quantity/minimum, movements and reports scoped by branch; staff/managers limited to assigned branches; system administrators have global scope. Confirmed by owner on 2026-11-26.
 - Implemented: React/Vite entry, responsive shell, dashboard/catalogue/categories/stock/movement/report/notification/user routes, access-token login, product details, API client, individual notification read/resolve actions via `/api/notifications/*`, and local API proxy config. Unimplemented API pages show explicit empty/unavailable states, never fake live records.
 - Architecture docs and diagrams: recorded CloudFront/S3 private SPA origin and separate Inventory and API Gateway/Lambda path origins; updated Nginx assumptions in Mermaid and PlantUML sources and made the stock sequence branch-scoped. 18 modified Mermaid sources rendered. PlantUML renderer is unavailable, so updated PlantUML files are source-reviewed only.
-- Frontend checks: `npm --prefix frontend run build` — PASS; `npm --prefix frontend test` — PASS (2 tests: login request/session and notification API routing). The first test run lacked a DOM environment; jsdom was configured and all tests passed on rerun. Build emits dependency-level `use client` warnings from React Router/Lucide under Vite/Rolldown.
+- Frontend checks: `npm --prefix frontend run build` â€” PASS; `npm --prefix frontend test` â€” PASS (2 tests: login request/session and notification API routing). The first test run lacked a DOM environment; jsdom was configured and all tests passed on rerun. Build emits dependency-level `use client` warnings from React Router/Lucide under Vite/Rolldown.
 - Remaining: product/category/branch/stock/report/user APIs and Notification Lambda are not implemented; AWS resources are not deployed. The full frontend/backend/database app is not running yet.
 - Next action: commit and locally merge this UI/hosting-contract slice. Then create a dedicated branch-management/schema/RBAC feature branch before catalogue APIs. No push.
 - Local merge complete: feature commit `89061a5` merged as `c15fe3f` on local `main`; no push. React checks and Mermaid render evidence are recorded above. Claim released.
 
-### 2026-11-26 — Codex — branch management and scope claim
+### 2026-11-26 â€” Codex â€” branch management and scope claim
 - Task: introduce first-class restaurant branches, branch memberships, and branch access policy before catalogue/stock APIs.
 - Branch/base: `feat/branch-management-scope` from local `main` at `2a12bef`; no remote `main` exists, owner authorized local-only commits/merges, no push.
 - Owned paths: Inventory Flyway migration/repository/service/controller/security tests, branch diagrams and data-model docs, frontend branch-context wiring if contracts are ready, and this handoff.
@@ -257,15 +257,39 @@ Append each handoff below using this template:
 - Status: implementation plan and schema migration strategy being finalized. `DIAGRAM_GUIDE.md` is referenced by repo instructions but absent in the clone; relevant source diagrams have been read and will be updated.
 
 
-### 2026-11-26 � Codex � branch management and scope slice verified
+### 2026-11-26 — Codex — branch management and scope slice verified
 - Branch/base: `feat/branch-management-scope` from local `main` at `2a12bef`; owner-approved local commits and merges only; no push.
 - Implemented: Flyway V3 branch and membership schema; safe migration of legacy stock/movements into `MAIN`; branch inventory table; branch CRUD and assignment APIs; role checks, assigned-branch filtering, unauthorized branch concealment, admin global scope, transactional membership replacement; React branch switcher and branch administration page; branch ID context header; corrected product creation form to keep stock out of shared catalogue.
 - Architecture records updated: project overview and backend skill local-only workflow; branch API contract; Mermaid logical/physical ERDs, site map; PlantUML domain/container diagrams. `DIAGRAM_GUIDE.md` remains absent. PlantUML renderer unavailable, so PlantUML changes were source-reviewed.
 - Research: Spring Security method authorization, Spring transaction management, and PostgreSQL constraints official references reviewed.
 - Unit + HTTP integration: `InventoryAuthenticationHttpIntegrationTest` 10, auth unit suites 10, `BranchRulesTest` 3 and `BranchServiceTest` 3; all passed. HTTP tests verify assignment isolation, role access, admin branch lifecycle/global visibility, concealed non-member details, and assignment validation.
 - Database integration: `DatabaseMigrationTest` 7 passed, including V2-to-V3 legacy data backfill and constraints.
-- Full backend gate: `\.\mvnw.cmd -B -ntp clean package` � PASS, 44 tests total across five Maven modules, Testcontainers/PostgreSQL 16.15, zero failures/errors/skips.
-- Frontend gate: `npm test` � PASS (3 tests); `npm run build` � PASS. Build has dependency-level Rolldown warnings for `use client` directives in React Router/Lucide. `git diff --check` � PASS.
+- Full backend gate: `\.\mvnw.cmd -B -ntp clean package` — PASS, 44 tests total across five Maven modules, Testcontainers/PostgreSQL 16.15, zero failures/errors/skips.
+- Frontend gate: `npm test` — PASS (3 tests); `npm run build` — PASS. Build has dependency-level Rolldown warnings for `use client` directives in React Router/Lucide. `git diff --check` — PASS.
 - Initial failures fixed during slice: invalid overlength branch fixture code, duplicate branch fixture names, and malformed duplicated SQL alias; all relevant suites reran successfully.
 - Current full app status: not complete or deployed. Branch APIs/UI are now functional; catalogue, stock/movement APIs, reports, user administration, Notification Lambda/API Gateway integration/deployment, and AWS CloudFront/S3 infrastructure remain roadmap work.
 - Next exact action: commit this slice on `feat/branch-management-scope`, merge locally into `main`, then start the next roadmap slice on a fresh local feature branch.
+
+
+### 2026-11-26 — Codex — catalogue API slice claim
+- Task: implement shared category/product catalogue APIs with branch-specific inventory projections and React compatibility.
+- Branch/base: `feat/catalogue-api` from local `main` after branch merge `cf2c14f`; local-only commits/merges, no push.
+- Owned paths: Inventory catalogue controller/service/repository/DTOs and tests, React product/category contract adjustments/tests, API contract documentation, this handoff.
+- Acceptance: authenticated category/product list/detail/create/update/archive operations; validate shared catalogue fields; per-branch product stock values only appear when an authorized `X-Branch-Id` context is supplied; stock values are sourced from `branch_inventory`; category product counts and frontend field names match; duplicate keys, invalid values and missing entities return appropriate HTTP errors.
+- Planned tests: service unit tests for validation; Testcontainers HTTP/PostgreSQL integration for category/product CRUD, branch isolation/context and authorization; frontend tests for updated request/response contract; full Maven and frontend gates.
+- Research before coding: consult official Spring MVC validation, JdbcTemplate transaction, and PostgreSQL documentation matching project dependency versions.
+- Current status: implementation and unit/HTTP checks completed. Official references consulted: Spring MVC request-body validation (https://docs.spring.io/spring/reference/7.0/web/webmvc/mvc-controller/ann-methods/requestbody.html); Spring JDBC core (https://docs.spring.io/spring-framework/reference/data-access/jdbc/core.html); PostgreSQL constraints (https://www.postgresql.org/docs/current/ddl-constraints.html).
+
+
+### 2026-11-26 — Codex — shared catalogue API slice verified
+- Branch/base: `feat/catalogue-api` from local `main` after merge `cf2c14f`; owner-approved local commits/merge; no push.
+- Implemented: shared categories and products; category counts; category create/update; product search/detail/create/update/deactivation; strict SKU/name/description/price validation; manager/admin write roles; product stock projections from selected branch; branch membership validation on list/detail/update and on create when branch context is supplied. Product creation stores only shared catalogue fields and optionally initializes a zeroed branch stock row.
+- React: products/categories now use live APIs; product list shows active/inactive and selected-branch quantities; managers/admins can add/edit products, including activation; category managers can create/edit categories. Staff remain read-only in the UI and API.
+- Contract: `docs/architecture/catalogue-api.md`. Branch authorization remains in `docs/architecture/branch-scope.md`.
+- Unit tests: `CatalogueRulesTest` — 4 passed.
+- HTTP + PostgreSQL integration: `InventoryAuthenticationHttpIntegrationTest` — 11 passed; verifies manager writes, staff denial, category duplicate conflict/count, product CRUD, shared products with branch-specific zero-stock projection, missing branch context, and invalid price response.
+- Full backend gate: `\.\mvnw.cmd -B -ntp clean package` — PASS; 49 tests total across five Maven modules, Testcontainers/PostgreSQL 16.15, zero failures/errors/skips.
+- Frontend gate: `npm test` — PASS (3 tests); `npm run build` — PASS. Build still prints dependency-level Rolldown `use client` directive warnings from React Router/Lucide. `git diff --check` — PASS.
+- Initial failures found and fixed: ambiguous category row-mapper overload, invalid `GROUP BY` filter ordering, PostgreSQL unable to infer nullable search parameter type, and an assertion over-specific about numeric JSON scale. All relevant suites reran and passed.
+- Current full app status: app is not complete or deployed. Catalogue, auth, branches, and database foundation are present. Stock operations/movements/outbox, notification Lambda/API, reports, administrative user UI/API, and AWS hosting resources remain.
+- Next exact action: commit this slice on `feat/catalogue-api`, merge locally into `main`, then continue with branch-scoped stock operations and movement history.
