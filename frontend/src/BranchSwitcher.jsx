@@ -22,6 +22,7 @@ export default function BranchSwitcher() {
     if (branches.length === 1) {
       setSelected(branches[0].id);
       sessionStorage.setItem('apex.branchId', branches[0].id);
+      window.dispatchEvent(new CustomEvent('apex:branch-changed', { detail: { branchId: branches[0].id } }));
     } else {
       setSelected('');
       sessionStorage.removeItem('apex.branchId');
@@ -33,6 +34,7 @@ export default function BranchSwitcher() {
     setSelected(id);
     if (id) sessionStorage.setItem('apex.branchId', id);
     else sessionStorage.removeItem('apex.branchId');
+    window.dispatchEvent(new CustomEvent('apex:branch-changed', { detail: { branchId: id || null } }));
   }
 
   return <label className="branch-switcher" title="Branch scope"><MapPin size={15}/><select aria-label="Active branch" value={selected} onChange={choose} disabled={loading || failed || branches.length === 0}><option value="">{failed ? 'Branches unavailable' : loading ? 'Loading branches…' : branches.length ? 'Choose branch' : 'No branch assigned'}</option>{branches.map(branch => <option key={branch.id} value={branch.id}>{branch.name} · {branch.code}</option>)}</select></label>;

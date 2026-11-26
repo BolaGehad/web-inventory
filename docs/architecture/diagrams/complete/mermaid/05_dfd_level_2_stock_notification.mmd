@@ -3,7 +3,8 @@ flowchart TD
   API["Inventory REST Controller"]
   Auth["JWT + RBAC authorization"]
   Service["Stock Application Service"]
-  Product[("inventory_db: products")]
+  Catalog[("inventory_db: products")]
+  Inventory[("inventory_db: branch_inventory")]
   Movement[("inventory_db: stock_movements")]
   Outbox[("inventory_db: outbox_events")]
   Worker["Outbox Dispatcher"]
@@ -14,10 +15,10 @@ flowchart TD
   Notifications[("notification_db: notifications")]
   Actor -->|"stock command"| API --> Auth
   Auth -->|"authorized command"| Service
-  Service -->|"lock/read + update quantity"| Product
+  Service -->|"lock/read + update branch quantity"| Inventory
   Service -->|"insert movement"| Movement
   Service -->|"insert only on threshold transition"| Outbox
-  Product -->|"same transaction"| Commit["Commit transaction"]
+  Inventory -->|"same transaction"| Commit["Commit transaction"]
   Movement --> Commit
   Outbox --> Commit
   Commit -->|"response; notification is independent"| API

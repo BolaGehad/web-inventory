@@ -331,6 +331,87 @@ class InventoryAuthenticationHttpIntegrationTest {
         assertEquals(HttpStatus.BAD_REQUEST.value(), missingContext.statusCode());
     }
 
+    @Test
+    void stockMovementsAreAtomicBranchScopedAndCreateThresholdOutboxEvents() throws Exception {
+        String managerToken = tokenFrom(postLogin(MANAGER_EMAIL, MANAGER_PASSWORD).body());
+        String staffToken = tokenFrom(postLogin(STAFF_EMAIL, STAFF_PASSWORD).body());
+        HttpResponse<String> category = sendJson("POST", "/api/v1/categories", managerToken,
+                "{\"name\":\"Stock Test Category\"}");
+        UUID categoryId = UUID.fromString(UUID_PATTERN.matcher(category.body()).results().findFirst().orElseThrow().group(1));
+        HttpResponse<String> product = sendJson("POST", "/api/v1/products", managerToken, managerBranchId,
+                "{\"categoryId\":\"" + categoryId + "\",\"sku\":\"stock-test-01\",\"name\":\"Stock Test Flour\",\"unitPrice\":1.00}");
+        assertEquals(HttpStatus.CREATED.value(), product.statusCode(), product.body());
+        UUID productId = UUID.fromString(UUID_PATTERN.matcher(product.body()).results().findFirst().orElseThrow().group(1));
+        executeSql("UPDATE branch_inventory SET minimum_quantity=5 WHERE branch_id='" + managerBranchId + "' AND product_id='" + productId + "'");
+
+        createRejectMovementTrigger();
+        HttpResponse<String> rolledBack = sendJson("POST", "/api/v1/stock-movements", managerToken, managerBranchId,
+                movementBody(productId,"STOCK_IN","2",null,"initial receipt"));
+        dropRejectMovementTrigger();
+        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR.value(), rolledBack.statusCode());
+        HttpResponse<String> afterRollback = getWithTokenAndBranch("/api/v1/products?search=stock-test-01",managerToken,managerBranchId);
+        assertTrue(Pattern.compile("\"quantityOnHand\":0(?:\\.0+)?").matcher(afterRollback.body()).find(), "quantity update rolls back when movement insertion fails");
+        assertEquals(0, movementCount(managerBranchId,productId));
+
+        HttpResponse<String> inbound = sendJson("POST", "/api/v1/stock-movements", managerToken, managerBranchId,
+                movementBody(productId,"STOCK_IN","10","RCV-11","supplier delivery"));
+        assertEquals(HttpStatus.CREATED.value(),inbound.statusCode(),inbound.body());
+        assertTrue(inbound.body().contains("\"quantityAfter\":10.000"));
+        HttpResponse<String> outbound = sendJson("POST", "/api/v1/stock-movements", managerToken, managerBranchId,
+                movementBody(productId,"STOCK_OUT","6","SALE-3","fulfillment"));
+        assertEquals(HttpStatus.CREATED.value(),outbound.statusCode(),outbound.body());
+        assertTrue(outbound.body().contains("\"quantityDelta\":-6.000"));
+        HttpResponse<String> insufficient = sendJson("POST", "/api/v1/stock-movements", managerToken, managerBranchId,
+                movementBody(productId,"STOCK_OUT","5",null,"oversized dispatch"));
+        assertEquals(HttpStatus.CONFLICT.value(),insufficient.statusCode());
+        HttpResponse<String> adjustmentMissingReason = sendJson("POST", "/api/v1/stock-movements", managerToken, managerBranchId,
+                movementBody(productId,"ADJUSTMENT","-1.5",null," "));
+        assertEquals(HttpStatus.BAD_REQUEST.value(),adjustmentMissingReason.statusCode());
+        HttpResponse<String> adjustment = sendJson("POST", "/api/v1/stock-movements", managerToken, managerBranchId,
+                movementBody(productId,"ADJUSTMENT","-1.5","COUNT-1","cycle count"));
+        assertEquals(HttpStatus.CREATED.value(),adjustment.statusCode(),adjustment.body());
+        assertTrue(adjustment.body().contains("\"quantityAfter\":2.500"));
+
+        HttpResponse<String> movements=getWithTokenAndBranch("/api/v1/stock-movements?productId="+productId,managerToken,managerBranchId);
+        assertEquals(HttpStatus.OK.value(),movements.statusCode(),movements.body());
+        assertEquals(3,UUID_PATTERN.matcher(movements.body()).results().count());
+        assertTrue(movements.body().contains("RCV-11"));
+        assertEquals(1,thresholdEventCount(productId));
+        HttpResponse<String> crossBranch=getWithTokenAndBranch("/api/v1/stock-movements",staffToken,managerBranchId);
+        assertEquals(HttpStatus.NOT_FOUND.value(),crossBranch.statusCode());
+    }
+
+    @Test
+    void concurrentStockOutRequestsCannotOverdrawTheSameBranchRow() throws Exception {
+        String managerToken=tokenFrom(postLogin(MANAGER_EMAIL,MANAGER_PASSWORD).body());
+        HttpResponse<String> category=sendJson("POST","/api/v1/categories",managerToken,"{\"name\":\"Concurrency Category\"}");
+        UUID categoryId=UUID.fromString(UUID_PATTERN.matcher(category.body()).results().findFirst().orElseThrow().group(1));
+        HttpResponse<String> product=sendJson("POST","/api/v1/products",managerToken,managerBranchId,"{\"categoryId\":\""+categoryId+"\",\"sku\":\"race-01\",\"name\":\"Race Product\",\"unitPrice\":1}");
+        UUID productId=UUID.fromString(UUID_PATTERN.matcher(product.body()).results().findFirst().orElseThrow().group(1));
+        HttpResponse<String> inbound=sendJson("POST","/api/v1/stock-movements",managerToken,managerBranchId,movementBody(productId,"STOCK_IN","5",null,"initial stock"));
+        assertEquals(HttpStatus.CREATED.value(),inbound.statusCode(),inbound.body());
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try {
+            var first=pool.submit(()->sendJson("POST","/api/v1/stock-movements",managerToken,managerBranchId,movementBody(productId,"STOCK_OUT","4",null,"concurrent dispatch")));
+            var second=pool.submit(()->sendJson("POST","/api/v1/stock-movements",managerToken,managerBranchId,movementBody(productId,"STOCK_OUT","4",null,"concurrent dispatch")));
+            int statusA=first.get().statusCode(),statusB=second.get().statusCode();
+            assertTrue((statusA==201&&statusB==409)||(statusA==409&&statusB==201),"one request succeeds and one observes insufficient stock: "+statusA+", "+statusB);
+        } finally { pool.shutdownNow(); }
+        HttpResponse<String> remaining=getWithTokenAndBranch("/api/v1/products?search=race-01",managerToken,managerBranchId);
+        assertTrue(remaining.body().contains("\"quantityOnHand\":1.000"),remaining.body());
+        assertEquals(2,movementCount(managerBranchId,productId));
+    }
+
+    private static String movementBody(UUID productId,String type,String quantity,String reference,String reason){
+        return "{\"productId\":\""+productId+"\",\"movementType\":\""+type+"\",\"quantity\":"+quantity+",\"reference\":"+(reference==null?"null":"\""+reference+"\"")+",\"reason\":\""+reason+"\"}";
+    }
+
+    private void executeSql(String sql) throws Exception { try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.createStatement()){s.execute(sql);} }
+    private void createRejectMovementTrigger() throws Exception {executeSql("CREATE FUNCTION reject_stock_test_movement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced movement failure'; END $$; CREATE TRIGGER reject_stock_test_movement BEFORE INSERT ON stock_movements FOR EACH ROW EXECUTE FUNCTION reject_stock_test_movement()");}
+    private void dropRejectMovementTrigger() throws Exception {executeSql("DROP TRIGGER reject_stock_test_movement ON stock_movements; DROP FUNCTION reject_stock_test_movement()");}
+    private int movementCount(UUID branchId,UUID productId) throws Exception {try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.prepareStatement("SELECT COUNT(*) FROM stock_movements WHERE branch_id=? AND product_id=?")){s.setObject(1,branchId);s.setObject(2,productId);try(ResultSet r=s.executeQuery()){r.next();return r.getInt(1);}}}
+    private int thresholdEventCount(UUID productId) throws Exception {try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.prepareStatement("SELECT COUNT(*) FROM outbox_events WHERE aggregate_id=? AND event_type='STOCK_THRESHOLD_TRANSITION'")){s.setObject(1,productId);try(ResultSet r=s.executeQuery()){r.next();return r.getInt(1);}}}
+
     private HttpResponse<String> postLogin(String email, String password) throws Exception {
         String json = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
         HttpRequest request = HttpRequest.newBuilder(uri("/api/v1/auth/login"))

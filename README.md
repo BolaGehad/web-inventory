@@ -6,18 +6,21 @@ Apex Inventory is a Smart Inventory Management System. The repository starts wit
 
 Read PROJECT_OVERVIEW_AND_EXECUTION_PLAN.md, AGENTS.md, AI_COLLABORATION.md, and .agent/skills/backend-development-lifecycle/SKILL.md before making changes. The architecture specification and Mermaid/PlantUML sources are under docs/architecture/.
 
-The design archive under docs/design-reference/ contains static screen exports; it is not an executable React application. Preserve the frontend when its source is added.
+The owner supplied Stitch HTML/PNG exports and a design system. The React frontend in `frontend/` was built from those references; keep its visual system while completing remaining API-backed workflows.
 
 ## Current implementation
 
-- services/inventory-service: Spring Boot Inventory service and its Flyway migrations.
+- `frontend/`: responsive React/Vite Stitch-aligned application with login, branch selection/management, products, categories, stock operations, movement history, reports, notifications, and users routes. Implemented endpoints are live; unfinished service pages report unavailable/empty states without sample records.
+- `services/inventory-service`: Spring Boot Inventory service with authentication/JWT, branch membership/access, shared product/category catalogue, branch-scoped inventory, stock movement endpoints, and Flyway migrations.
 - services/notification-service: Notification Lambda configuration and its own Flyway migrations.
 - services/database-support: database-target validation shared by both deployable services.
 - services/database-integration-tests: disposable PostgreSQL integration tests for the two migration sets and access boundaries.
 
 The Inventory service owns inventory_db. The Notification Lambda owns notification_db. Service credentials are separate, and neither service has access to the other database.
 
-Inventory login and JWT configuration are documented in docs/architecture/authentication.md. The authentication implementation uses RS256 so a compatible API Gateway JWT authorizer can fetch public signing keys from the Inventory service's JWKS metadata.
+Inventory login and JWT configuration are documented in `docs/architecture/authentication.md`. Branch scope is defined in `docs/architecture/branch-scope.md`; catalogue and stock APIs are defined in `docs/architecture/catalogue-api.md` and `docs/architecture/stock-api.md`. The authentication implementation uses RS256 so a compatible API Gateway JWT authorizer can fetch public signing keys from the Inventory service JWKS metadata.
+
+The complete application is not yet deployed or running as one stack. Dashboard aggregation, transactional outbox dispatch, Notification Lambda/API Gateway endpoints, reports, administrative user provisioning, and AWS infrastructure remain roadmap work.
 
 ## Build and verification
 
