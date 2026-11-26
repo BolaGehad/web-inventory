@@ -293,3 +293,27 @@ Append each handoff below using this template:
 - Initial failures found and fixed: ambiguous category row-mapper overload, invalid `GROUP BY` filter ordering, PostgreSQL unable to infer nullable search parameter type, and an assertion over-specific about numeric JSON scale. All relevant suites reran and passed.
 - Current full app status: app is not complete or deployed. Catalogue, auth, branches, and database foundation are present. Stock operations/movements/outbox, notification Lambda/API, reports, administrative user UI/API, and AWS hosting resources remain.
 - Next exact action: commit this slice on `feat/catalogue-api`, merge locally into `main`, then continue with branch-scoped stock operations and movement history.
+
+
+### 2026-11-26 — Codex — stock operations and movement history slice claim
+- Task: implement atomic branch-scoped stock-in, stock-out, signed adjustments, movement history, and threshold-transition outbox creation.
+- Branch/base: `feat/stock-operations` from local `main` after catalogue merge `e0dd095`; owner-approved local commits/merge; no push.
+- Owned paths: Inventory stock/movement controller, service and repository; unit and PostgreSQL HTTP integration tests; React Stock Operations and Movement screens; API contract docs and this handoff.
+- Accepted behavior derived from overview/diagrams/Stitch HTML: stock in/out use positive input quantities; adjustment is a signed delta; resulting inventory cannot go below zero; movement captures before/after/delta, type, branch, actor, reason, reference, and time; updates and movement/outbox writes are one DB transaction; requests lock branch_inventory rows; all operations require the authenticated user's accessible active branch.
+- Threshold event: create a durable outbox event in the same transaction when an operation enters LOW_STOCK or OUT_OF_STOCK from a different state. Dispatching remains roadmap slice 6. No owner decision exists for recovery notifications or adjustment approval threshold; implement only clear no-negative and audit-reason rules from the docs, avoid the mock HTML sample's arbitrary numeric rules.
+- Planned verification: unit tests for quantity/type transitions and threshold classification; Testcontainers HTTP/PostgreSQL integration for transactionality, authorization/branch isolation, insufficient stock, rollback, movement history, and concurrent stock changes; frontend unit/build tests and full reactor gate.
+- Current status: stock service and integration tests implemented and passing; React forms/history wired; full verification completed.
+
+
+### 2026-11-26 — Codex — stock operations and movement history slice verified
+- Branch/base: `feat/stock-operations` from local `main` after merge `e0dd095`; local-only workflow; no push.
+- Implemented: `POST /api/v1/stock-movements` and `GET /api/v1/stock-movements`; positive stock-in/out amounts become signed deltas, adjustments accept signed delta and require reason, branch/product row is created when needed and locked `FOR UPDATE`, stock may not become negative, actor/branch/reference/reason/before/after/time are recorded. LOW/OUT transitions create a `STOCK_THRESHOLD_TRANSITION` outbox row atomically with quantity and movement; delivery is deferred to dispatcher slice.
+- UI: functional stock operation form for all three modes, live product/branch quantities, validation feedback, movement history table and product filter. Branch changes trigger refetches on branch-scoped screens. Stitch palette/layout retained.
+- Documentation: `docs/architecture/stock-api.md`; updated Mermaid stock DFD and activity sources to use branch_inventory. Product and category API contracts remain documented separately.
+- Unit tests: `StockRulesTest` — 4 passed (type/sign rules, precision, nonnegative quantity, threshold state, required adjustment reason).
+- HTTP/PostgreSQL integration: `InventoryAuthenticationHttpIntegrationTest` — 13 passed; stock scenarios verify trigger-forced rollback after quantity update, movements, threshold event count, negative-stock conflict, invalid adjustment, unauthorized branch denial, and concurrent stock-out serialization (only one of two 4-unit withdrawals from five units succeeds).
+- Full backend gate: `\.\mvnw.cmd -B -ntp clean package` — PASS; 55 tests across five Maven modules; zero failures/errors/skips. PostgreSQL/Testcontainers ran successfully.
+- Frontend: `npm test` — PASS (3 tests); `npm run build` — PASS, with only existing third-party Rolldown directive warnings. `git diff --check` passes after handoff update.
+- Initial issue/fix: early stock source generation invocation referenced a script-local path variable before setting it; corrected before compilation. Subsequent full tests passed. Expected 500 log output in one integration scenario comes from the deliberately failing PostgreSQL trigger that proves transaction rollback; assertion and suite pass.
+- Remaining: dispatcher and Lambda still do not consume these outbox rows; notification inbox, reports, dashboard summary, user provisioning, infrastructure, and the local all-in-one deployment are unfinished. The complete application is not yet running.
+- Next exact action: commit stock slice on `feat/stock-operations`, merge locally into `main`, then implement outbox dispatch and Notification Lambda/API integration on a fresh feature branch.

@@ -7,12 +7,12 @@ flowchart TD
   F --> G{"Valid?"}
   G -- No --> H["Return validation errors"] --> Z
   G -- Yes --> I["Begin database transaction"]
-  I --> J["Lock/read product row"]
+  I --> J["Lock branch_inventory row for branch and product"]
   J --> K["Calculate resulting quantity"]
   K --> L{"Business rules satisfied?"}
   L -- No --> R["Rollback and return conflict"] --> Z
-  L -- Yes --> M["Update product quantity"]
-  M --> N["Insert stock movement"]
+  L -- Yes --> M["Update branch_inventory quantity"]
+  M --> N["Insert branch-scoped stock movement"]
   N --> O{"Low-stock state transition?"}
   O -- Yes --> P["Insert outbox event"]
   O -- No --> Q["Skip event"]

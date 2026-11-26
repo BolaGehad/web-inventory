@@ -9,9 +9,11 @@ export default function ProductDetails() {
   const [state, setState] = useState({ loading: true, error: '' });
   useEffect(() => {
     let alive = true;
-    api(`/products/${id}`).then(value => { if (alive) { setProduct(value); setState({ loading: false, error: '' }); } })
+    const load = () => api(`/products/${id}`).then(value => { if (alive) { setProduct(value); setState({ loading: false, error: '' }); } })
       .catch(error => alive && setState({ loading: false, error: error.message }));
-    return () => { alive = false; };
+    load();
+    window.addEventListener('apex:branch-changed', load);
+    return () => { alive = false; window.removeEventListener('apex:branch-changed', load); };
   }, [id]);
   return <><header className="page-head"><div><div className="eyebrow">PRODUCT CATALOGUE</div><h1>{product?.name || 'Product details'}</h1><p className="muted">{product?.sku ? `SKU ${product.sku} · ${product.categoryName || 'Uncategorised'}` : 'Review product information and branch-level stock.'}</p></div><Link className="button secondary" to="/products"><ChevronLeft size={16}/>Back to products</Link></header>
     {state.error && <div className="notice"><AlertTriangle size={17}/><span><b>Product details unavailable.</b> {state.error}</span></div>}
