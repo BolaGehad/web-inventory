@@ -17,7 +17,7 @@ It complements—not replaces—the detailed Mermaid and PlantUML diagrams, `DIA
 
 Apex Inventory is a restaurant inventory and branch management system intended to give an organization an accurate, auditable view of its shared product catalogue and stock at each branch. Authorized users should be able to manage branches, products and categories, record branch-level stock movements, monitor low/out-of-stock conditions, receive and manage in-app notifications, and review inventory reports.
 
-The project already has a React UI/UX installed in the repository. The implementation goal is to build and integrate the backend and infrastructure around that existing frontend—not to redesign or replace the UI. Nginx will serve the built React single-page application and route frontend API calls to the correct backend boundary.
+The repository contains owner-supplied Stitch HTML/PNG screen exports and a design system, but it did not contain an executable React application. Build React from those references, preserve the visual system, and complete workflows to match the approved restaurant branch-inventory features. In production, CloudFront serves the React build from a private S3 origin and routes API paths to their respective backend boundaries.
 
 The system is split into two business services: a long-running Java/Spring Boot Inventory Management Service and an AWS Lambda Notification Management Service. Each service owns its own PostgreSQL database. Inventory operations remain independent of notification delivery: stock changes and their outbox event are committed atomically, then notification processing occurs asynchronously and idempotently.
 
@@ -150,7 +150,7 @@ Unless the project owner approves a documented architecture change, do not add:
 - Kafka, RabbitMQ, or any other message broker.
 - Email, SMS, or push notification delivery.
 - AI/ML functionality.
-- A replacement or redesign of the existing React frontend.
+- An unrelated visual redesign that discards the approved Stitch design system.
 - Direct access by one service to the other service's database.
 
 Do not assume:
@@ -164,7 +164,7 @@ Do not assume:
 
 ### Journey A — Sign in and access
 1. User opens the React application.
-2. Nginx serves the SPA.
+2. CloudFront serves the SPA from a private S3 origin.
 3. User submits credentials.
 4. React calls the Inventory API through `/api/v1/`.
 5. Inventory service authenticates the user and returns the agreed session/token response.
@@ -189,7 +189,7 @@ Do not assume:
 
 ### Journey D — Notification center
 1. React requests notifications through `/api/notifications/`.
-2. Nginx routes the request to API Gateway.
+2. CloudFront routes the request to API Gateway.
 3. API Gateway/Lambda validates the caller identity according to the agreed secure integration contract.
 4. Lambda reads notification data from `notification_db`.
 5. User can mark a notification read.
@@ -235,7 +235,7 @@ For every independently testable implementation slice, every agent must follow:
 - Write acceptance criteria and test plan before implementation.
 - Implement one coherent slice.
 - Add meaningful unit tests for business rules and failure cases.
-- Add integration tests for every affected real boundary: HTTP/security, PostgreSQL, Lambda adapter/handler, API Gateway contract, Nginx routing, etc.
+- Add integration tests for every affected real boundary: HTTP/security, PostgreSQL, Lambda adapter/handler, API Gateway contract, CloudFront/S3 routing, etc.
 - If a required check fails, stop, diagnose, fix, and rerun. Do not proceed to the next slice with a red check.
 - If a test cannot run because a dependency/environment is unavailable, mark it `BLOCKED`, state the exact command and reason, and do not call it passed.
 - Do not weaken tests, hide failures, or remove meaningful assertions to obtain a green build.
@@ -266,7 +266,7 @@ A feature slice is complete only when:
 - Changes are committed on the correct branch and pushed/PR-prepared.
 - The collaboration file records actual evidence and a clear handoff.
 
-The overall project is ready for owner review only when all approved scope is implemented, the end-to-end user journeys work through Nginx and the existing React UI, deployment procedures are repeatable, CI checks are green, and known limitations/open decisions are documented.
+The overall project is ready for owner review only when all approved scope is implemented, the end-to-end journeys work through CloudFront/S3 and the React UI, deployment procedures are repeatable, CI checks are green, and known limitations/open decisions are documented.
 
 ## 12. Open decisions — must not be invented by agents
 
@@ -290,7 +290,7 @@ Before implementing features, submit a reconnaissance report containing:
 2. Existing frontend screens/routes and a table of actual API calls/contracts.
 3. Existing backend/service status and actual technology versions.
 4. Database/migration status and ownership verification.
-5. Nginx, API Gateway, Lambda, Kubernetes, Terraform/Ansible, and CI/CD status.
+5. CloudFront/S3, API Gateway, Lambda, Kubernetes, Terraform/Ansible, and CI/CD status.
 6. Mermaid/PlantUML validation results with renderer names/versions and exact failures.
 7. Baseline test/build/lint results with exact commands and exit statuses.
 8. A discrepancy list comparing code, frontend, diagrams, and requirements.

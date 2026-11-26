@@ -62,10 +62,13 @@ class InventoryAuthenticationHttpIntegrationTest {
     private static final String STAFF_PASSWORD = "staff-test-password";
     private static final String DISABLED_EMAIL = "disabled@example.test";
     private static final String DISABLED_PASSWORD = "disabled-test-password";
+    private static final String ADMIN_EMAIL = "admin@example.test";
+    private static final String ADMIN_PASSWORD = "admin-test-password";
     private static final String JWT_ISSUER = "https://apex-auth.integration.test";
     private static final String JWT_AUDIENCE = "apex-inventory-api";
     private static final KeyPair JWT_KEY_PAIR = createJwtKeyPair();
     private static final Pattern TOKEN_PATTERN = Pattern.compile("\"accessToken\":\"([^\"]+)\"");
+    private static final Pattern UUID_PATTERN = Pattern.compile("\"id\":\"([0-9a-fA-F-]{36})\"");
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
     @Container
@@ -76,6 +79,11 @@ class InventoryAuthenticationHttpIntegrationTest {
 
     @LocalServerPort
     private int port;
+
+    private UUID managerBranchId;
+    private UUID staffBranchId;
+    private String managerBranchCode;
+    private String staffBranchCode;
 
     @DynamicPropertySource
     static void configureDatabaseAndJwt(DynamicPropertyRegistry properties) {
@@ -98,6 +106,13 @@ class InventoryAuthenticationHttpIntegrationTest {
             addUser(connection, MANAGER_EMAIL, MANAGER_PASSWORD, "Manager", true, "INVENTORY_MANAGER");
             addUser(connection, STAFF_EMAIL, STAFF_PASSWORD, "Staff", true, "INVENTORY_STAFF");
             addUser(connection, DISABLED_EMAIL, DISABLED_PASSWORD, "Disabled", false, "INVENTORY_STAFF");
+            addUser(connection, ADMIN_EMAIL, ADMIN_PASSWORD, "Administrator", true, "SYSTEM_ADMINISTRATOR");
+            managerBranchCode = "M" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+            staffBranchCode = "S" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+            managerBranchId = insertBranch(connection, managerBranchCode, "Manager branch " + managerBranchCode);
+            staffBranchId = insertBranch(connection, staffBranchCode, "Staff branch " + staffBranchCode);
+            assignBranch(connection, MANAGER_EMAIL, managerBranchId);
+            assignBranch(connection, STAFF_EMAIL, staffBranchId);
         }
     }
 
@@ -170,6 +185,99 @@ class InventoryAuthenticationHttpIntegrationTest {
         assertFalse(unknown.body().contains("missing@example.test"));
     }
 
+    @Test
+    void branchListingAndDetailsAreLimitedToTheAuthenticatedUsersAssignments() throws Exception {
+        String managerToken = tokenFrom(postLogin(MANAGER_EMAIL, MANAGER_PASSWORD).body());
+        String staffToken = tokenFrom(postLogin(STAFF_EMAIL, STAFF_PASSWORD).body());
+
+        HttpResponse<String> managerBranches = getWithToken("/api/v1/branches", managerToken);
+        HttpResponse<String> otherBranch = getWithToken("/api/v1/branches/" + staffBranchId, managerToken);
+        HttpResponse<String> staffBranches = getWithToken("/api/v1/branches", staffToken);
+
+        assertEquals(HttpStatus.OK.value(), managerBranches.statusCode());
+        assertTrue(managerBranches.body().contains(managerBranchCode));
+        assertFalse(managerBranches.body().contains(staffBranchCode));
+        assertEquals(HttpStatus.NOT_FOUND.value(), otherBranch.statusCode());
+        assertEquals(HttpStatus.OK.value(), staffBranches.statusCode());
+        assertTrue(staffBranches.body().contains(staffBranchCode));
+        assertFalse(staffBranches.body().contains(managerBranchCode));
+    }
+
+    @Test
+    void onlySystemAdministratorsCanCreateBranchesOrReplaceUserAssignments() throws Exception {
+        String adminToken = tokenFrom(postLogin(ADMIN_EMAIL, ADMIN_PASSWORD).body());
+        String managerToken = tokenFrom(postLogin(MANAGER_EMAIL, MANAGER_PASSWORD).body());
+        String staffToken = tokenFrom(postLogin(STAFF_EMAIL, STAFF_PASSWORD).body());
+
+        HttpResponse<String> forbiddenCreate = sendJson(
+                "POST", "/api/v1/branches", staffToken,
+                "{\"code\":\"DENIED\",\"name\":\"Denied branch\"}");
+        HttpResponse<String> created = sendJson(
+                "POST", "/api/v1/branches", adminToken,
+                "{\"code\":\"NEW-" + UUID.randomUUID().toString().substring(0, 8)
+                        + "\",\"name\":\"New restaurant\",\"address\":\"Downtown\"}");
+
+        assertEquals(HttpStatus.FORBIDDEN.value(), forbiddenCreate.statusCode());
+        assertEquals(HttpStatus.CREATED.value(), created.statusCode());
+        Matcher idMatcher = UUID_PATTERN.matcher(created.body());
+        assertTrue(idMatcher.find(), "branch creation returns its generated ID");
+        UUID createdBranchId = UUID.fromString(idMatcher.group(1));
+        UUID staffUserId = UUID.nameUUIDFromBytes(STAFF_EMAIL.getBytes(StandardCharsets.UTF_8));
+
+        HttpResponse<String> managerAssignment = sendJson(
+                "PUT", "/api/v1/users/" + staffUserId + "/branches", managerToken,
+                "{\"branchIds\":[\"" + createdBranchId + "\"]}");
+        HttpResponse<String> assigned = sendJson(
+                "PUT", "/api/v1/users/" + staffUserId + "/branches", adminToken,
+                "{\"branchIds\":[\"" + createdBranchId + "\"]}");
+        HttpResponse<String> staffBranches = getWithToken("/api/v1/branches", staffToken);
+
+        assertEquals(HttpStatus.FORBIDDEN.value(), managerAssignment.statusCode());
+        assertEquals(HttpStatus.OK.value(), assigned.statusCode());
+        assertTrue(staffBranches.body().contains("New restaurant"));
+        assertFalse(staffBranches.body().contains(staffBranchCode));
+    }
+
+    @Test
+    void invalidBranchAssignmentDoesNotRemoveTheUsersExistingMembership() throws Exception {
+        String adminToken = tokenFrom(postLogin(ADMIN_EMAIL, ADMIN_PASSWORD).body());
+        UUID staffUserId = UUID.nameUUIDFromBytes(STAFF_EMAIL.getBytes(StandardCharsets.UTF_8));
+        HttpResponse<String> emptyAssignment = sendJson(
+                "PUT", "/api/v1/users/" + staffUserId + "/branches", adminToken,
+                "{\"branchIds\":[]}");
+        HttpResponse<String> invalidAssignment = sendJson(
+                "PUT", "/api/v1/users/" + staffUserId + "/branches", adminToken,
+                "{\"branchIds\":[\"" + UUID.randomUUID() + "\"]}");
+        HttpResponse<String> staffBranches = getWithToken(
+                "/api/v1/branches", tokenFrom(postLogin(STAFF_EMAIL, STAFF_PASSWORD).body()));
+
+        assertEquals(HttpStatus.BAD_REQUEST.value(), emptyAssignment.statusCode());
+        assertEquals(HttpStatus.BAD_REQUEST.value(), invalidAssignment.statusCode());
+        assertTrue(staffBranches.body().contains(staffBranchCode));
+    }
+
+    @Test
+    void administratorsSeeAllBranchesAndInactiveBranchesAreHiddenFromStaff() throws Exception {
+        String adminToken = tokenFrom(postLogin(ADMIN_EMAIL, ADMIN_PASSWORD).body());
+        String staffToken = tokenFrom(postLogin(STAFF_EMAIL, STAFF_PASSWORD).body());
+        HttpResponse<String> adminList = getWithToken("/api/v1/branches", adminToken);
+        HttpResponse<String> deactivated = sendJson(
+                "PATCH", "/api/v1/branches/" + staffBranchId, adminToken,
+                "{\"active\":false}");
+        HttpResponse<String> inactiveAdminList = getWithToken("/api/v1/branches?includeInactive=true", adminToken);
+        HttpResponse<String> staffList = getWithToken("/api/v1/branches", staffToken);
+        HttpResponse<String> staffInactiveList = getWithToken(
+                "/api/v1/branches?includeInactive=true", staffToken);
+
+        assertEquals(HttpStatus.OK.value(), adminList.statusCode());
+        assertTrue(adminList.body().contains(managerBranchCode));
+        assertTrue(adminList.body().contains(staffBranchCode));
+        assertEquals(HttpStatus.OK.value(), deactivated.statusCode());
+        assertTrue(inactiveAdminList.body().contains(staffBranchCode));
+        assertFalse(staffList.body().contains(staffBranchCode));
+        assertEquals(HttpStatus.FORBIDDEN.value(), staffInactiveList.statusCode());
+    }
+
     private HttpResponse<String> postLogin(String email, String password) throws Exception {
         String json = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
         HttpRequest request = HttpRequest.newBuilder(uri("/api/v1/auth/login"))
@@ -189,6 +297,38 @@ class InventoryAuthenticationHttpIntegrationTest {
                 .GET()
                 .build();
         return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> sendJson(String method, String path, String token, String json) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(uri(path))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .header("Content-Type", "application/json")
+                .method(method, HttpRequest.BodyPublishers.ofString(json))
+                .build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private static UUID insertBranch(Connection connection, String code, String name) throws Exception {
+        UUID id = UUID.randomUUID();
+        try (PreparedStatement statement = connection.prepareStatement(
+                "INSERT INTO branches (id, code, name) VALUES (?, ?, ?)")) {
+            statement.setObject(1, id);
+            statement.setString(2, code);
+            statement.setString(3, name);
+            statement.executeUpdate();
+        }
+        return id;
+    }
+
+    private static void assignBranch(Connection connection, String email, UUID branchId) throws Exception {
+        try (PreparedStatement statement = connection.prepareStatement("""
+                INSERT INTO user_branches (user_id, branch_id)
+                SELECT id, ? FROM users WHERE email = ?
+                """)) {
+            statement.setObject(1, branchId);
+            statement.setString(2, email);
+            assertEquals(1, statement.executeUpdate());
+        }
     }
 
     private URI uri(String path) {

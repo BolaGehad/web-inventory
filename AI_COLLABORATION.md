@@ -83,7 +83,7 @@
 
 | Slice | Scope | Status | Owner | Unit tests | Integration tests | Notes / next action |
 |---|---|---|---|---|---|---|
-| 0 | Repository reconnaissance and baseline test run | NOT VERIFIED | Unassigned | Not run/unknown | Not run/unknown | Inspect repository; record build commands, existing failures, frontend API contracts, Nginx, migrations |
+| 0 | Repository reconnaissance and baseline test run | COMPLETE | Codex | See dated handoffs | See dated handoffs | Inspected Stitch frontend, APIs, migrations, CloudFront/S3 contract and local test commands |
 | 1 | Database migrations, separate DBs and credentials | PASS | Codex | 11 passed | 5 passed on PostgreSQL 16.15 | Separate migrations and ownership checks verified against the owner's approved baseline |
 | 2 | Inventory authentication, JWT and RBAC | PASS | Codex | 13 passed | 6 HTTP/security tests passed | Login, role claims and API Gateway-compatible RS256 metadata implemented; refresh deferred per owner decision |
 | 3 | Product/category APIs | NOT STARTED | Unassigned | Required | Required for API + persistence | Match current React contract |
@@ -223,7 +223,7 @@ Append each handoff below using this template:
 - Failures and root causes: an initial JWT unit-test instant was expired against the decoder's system clock; a non-URL issuer was invalid; an integration fixture attempted to insert users before Flyway ran; the first package run exposed Spring Boot's repackaged jar layout when integration tests depended on application classes.
 - Fixes applied: fixed-clock timestamp validator and HTTPS issuer; moved fixture seeding after context migration; moved HTTP integration tests into the Inventory service test source set; copied migration resources directly into the DB integration-test module rather than depending on the repackaged executable jar. Final clean package passes.
 - Remaining risks/blockers: login response and role semantics have not been checked against the missing frontend. The repository does not yet provide user registration or an administrative user-provisioning API; account provisioning remains an operator/integration task. Issuer/JWKS paths must be exposed publicly through eventual deployment routing before API Gateway uses them.
-- Next exact action: commit `feat/inventory-auth` locally and merge it into local `main`; no push. Continue with the next roadmap slice on a new feature branch.
+- Next exact action at that time: commit `feat/inventory-auth` locally and merge it into local `main`; no push.
 - Claim released / handed to: authentication/RBAC slice implementation and tests complete.
 
 ### 2026-11-26 17:56 UTC â€” Codex â€” local authentication merge complete
@@ -246,3 +246,26 @@ Append each handoff below using this template:
 - Remaining: product/category/branch/stock/report/user APIs and Notification Lambda are not implemented; AWS resources are not deployed. The full frontend/backend/database app is not running yet.
 - Next action: commit and locally merge this UI/hosting-contract slice. Then create a dedicated branch-management/schema/RBAC feature branch before catalogue APIs. No push.
 - Local merge complete: feature commit `89061a5` merged as `c15fe3f` on local `main`; no push. React checks and Mermaid render evidence are recorded above. Claim released.
+
+### 2026-11-26 â€” Codex â€” branch management and scope claim
+- Task: introduce first-class restaurant branches, branch memberships, and branch access policy before catalogue/stock APIs.
+- Branch/base: `feat/branch-management-scope` from local `main` at `2a12bef`; no remote `main` exists, owner authorized local-only commits/merges, no push.
+- Owned paths: Inventory Flyway migration/repository/service/controller/security tests, branch diagrams and data-model docs, frontend branch-context wiring if contracts are ready, and this handoff.
+- Owner decisions: branch-scoped inventory and user access; branch selection must be enforced server-side. Product/category records are shared; stock quantities/minimums, movement history, and reports are branch-scoped. Staff/managers are assignment-scoped; system administrators are global.
+- Acceptance: branches are manageable by system administrators; authenticated users only discover/access assigned branches except global admins; assignments are validated and transactionally replaced; active branch context has a documented header/API contract for downstream APIs; migration safely represents existing single-scope stock; branch isolation is verified through HTTP and PostgreSQL integration tests.
+- Research: official Spring Security method authorization, Spring Framework transaction management, and PostgreSQL constraint documentation consulted; see links in final handoff.
+- Status: implementation plan and schema migration strategy being finalized. `DIAGRAM_GUIDE.md` is referenced by repo instructions but absent in the clone; relevant source diagrams have been read and will be updated.
+
+
+### 2026-11-26 — Codex — branch management and scope slice verified
+- Branch/base: `feat/branch-management-scope` from local `main` at `2a12bef`; owner-approved local commits and merges only; no push.
+- Implemented: Flyway V3 branch and membership schema; safe migration of legacy stock/movements into `MAIN`; branch inventory table; branch CRUD and assignment APIs; role checks, assigned-branch filtering, unauthorized branch concealment, admin global scope, transactional membership replacement; React branch switcher and branch administration page; branch ID context header; corrected product creation form to keep stock out of shared catalogue.
+- Architecture records updated: project overview and backend skill local-only workflow; branch API contract; Mermaid logical/physical ERDs, site map; PlantUML domain/container diagrams. `DIAGRAM_GUIDE.md` remains absent. PlantUML renderer unavailable, so PlantUML changes were source-reviewed.
+- Research: Spring Security method authorization, Spring transaction management, and PostgreSQL constraints official references reviewed.
+- Unit + HTTP integration: `InventoryAuthenticationHttpIntegrationTest` 10, auth unit suites 10, `BranchRulesTest` 3 and `BranchServiceTest` 3; all passed. HTTP tests verify assignment isolation, role access, admin branch lifecycle/global visibility, concealed non-member details, and assignment validation.
+- Database integration: `DatabaseMigrationTest` 7 passed, including V2-to-V3 legacy data backfill and constraints.
+- Full backend gate: `\.\mvnw.cmd -B -ntp clean package` — PASS, 44 tests total across five Maven modules, Testcontainers/PostgreSQL 16.15, zero failures/errors/skips.
+- Frontend gate: `npm test` — PASS (3 tests); `npm run build` — PASS. Build has dependency-level Rolldown warnings for `use client` directives in React Router/Lucide. `git diff --check` — PASS.
+- Initial failures fixed during slice: invalid overlength branch fixture code, duplicate branch fixture names, and malformed duplicated SQL alias; all relevant suites reran successfully.
+- Current full app status: not complete or deployed. Branch APIs/UI are now functional; catalogue, stock/movement APIs, reports, user administration, Notification Lambda/API Gateway integration/deployment, and AWS CloudFront/S3 infrastructure remain roadmap work.
+- Next exact action: commit this slice on `feat/branch-management-scope`, merge locally into `main`, then start the next roadmap slice on a fresh local feature branch.

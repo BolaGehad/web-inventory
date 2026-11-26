@@ -6,8 +6,8 @@ actor "Inventory Staff" as staff
 actor "Inventory Manager" as manager
 actor "System Administrator" as admin
 rectangle "Apex Inventory System Boundary" {
-  component "Existing React SPA\n[React]" as react
-  component "CloudFront\n[S3 SPA + API behaviors]" as nginx
+  component "React SPA built from Stitch references\n[React]" as react
+  component "CloudFront\n[S3 SPA + API behaviors]" as cloudfront
   component "Inventory Management Service\n[Java / Spring Boot on Kubernetes]" as inv
   database "inventory_db\n[PostgreSQL]" as idb
   component "Notification API\n[Amazon API Gateway]" as gateway
@@ -17,9 +17,9 @@ rectangle "Apex Inventory System Boundary" {
 staff --> react : Uses over HTTPS
 manager --> react : Uses over HTTPS
 admin --> react : Uses over HTTPS
-react --> nginx : Web/API requests
-nginx --> inv : /api/v1/*
-nginx --> gateway : /api/notifications/*
+react --> cloudfront : Web/API requests
+cloudfront --> inv : /api/v1/*
+cloudfront --> gateway : /api/notifications/*
 inv --> idb : SQL; inventory credentials
 inv --> lambda : Async Lambda Invoke API
 gateway --> lambda : Synchronous REST integration

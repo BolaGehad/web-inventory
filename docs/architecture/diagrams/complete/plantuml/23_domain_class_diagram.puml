@@ -3,7 +3,7 @@ title Apex Inventory — Domain Class Diagram
 skinparam classAttributeIconSize 0
 class User {
   +UUID id
-  +String username
+  +String email
   -String passwordHash
   +String displayName
   +boolean enabled
@@ -21,9 +21,24 @@ class Product {
   +UUID id
   +String sku
   +String name
+  +boolean active
+}
+class Branch {
+  +UUID id
+  +String code
+  +String name
+  +boolean active
+}
+class UserBranch {
+  +UUID userId
+  +UUID branchId
+  +UUID assignedByUserId
+}
+class BranchInventory {
+  +UUID branchId
+  +UUID productId
   +BigDecimal quantityOnHand
   +BigDecimal minimumQuantity
-  +boolean active
   +changeQuantity(delta)
   +isBelowMinimum()
 }
@@ -66,7 +81,11 @@ class NotificationPreference {
 }
 User "*" -- "*" Role : assigned
 Category "1" -- "0..*" Product : categorizes
-Product "1" -- "0..*" StockMovement : movement history
+Branch "1" -- "0..*" UserBranch : grants access
+User "1" -- "0..*" UserBranch : assigned
+Branch "1" -- "0..*" BranchInventory : stores
+Product "1" -- "0..*" BranchInventory : stocked
+BranchInventory "1" -- "0..*" StockMovement : movement history
 User "1" -- "0..*" StockMovement : performs
 Product "1" ..> "0..*" OutboxEvent : may emit event
 Notification "0..*" ..> User : recipient by logical user ID
