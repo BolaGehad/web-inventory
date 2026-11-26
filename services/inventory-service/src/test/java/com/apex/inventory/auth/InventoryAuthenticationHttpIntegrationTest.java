@@ -432,6 +432,42 @@ class InventoryAuthenticationHttpIntegrationTest {
         assertEquals(2,movementCount(managerBranchId,productId));
     }
 
+    @Test
+    void dashboardAndReportsUseAuthorizedBranchInventoryAndRecordedMovements() throws Exception {
+        String managerToken = tokenFrom(postLogin(MANAGER_EMAIL, MANAGER_PASSWORD).body());
+        String staffToken = tokenFrom(postLogin(STAFF_EMAIL, STAFF_PASSWORD).body());
+        String adminToken = tokenFrom(postLogin(ADMIN_EMAIL, ADMIN_PASSWORD).body());
+        HttpResponse<String> category = sendJson("POST", "/api/v1/categories", managerToken,
+                "{\"name\":\"Report Pantry\"}");
+        UUID categoryId = UUID.fromString(UUID_PATTERN.matcher(category.body()).results().findFirst().orElseThrow().group(1));
+        HttpResponse<String> product = sendJson("POST", "/api/v1/products", managerToken, managerBranchId,
+                "{\"categoryId\":\"" + categoryId + "\",\"sku\":\"report-01\",\"name\":\"Report Flour\",\"unitPrice\":2.5}");
+        UUID productId = UUID.fromString(UUID_PATTERN.matcher(product.body()).results().findFirst().orElseThrow().group(1));
+        try (Connection connection = DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());
+             var update = connection.prepareStatement("UPDATE branch_inventory SET minimum_quantity=5 WHERE branch_id=? AND product_id=?")) {
+            update.setObject(1, managerBranchId); update.setObject(2, productId); assertEquals(1, update.executeUpdate());
+        }
+        HttpResponse<String> stock = sendJson("POST", "/api/v1/stock-movements", managerToken, managerBranchId,
+                movementBody(productId, "STOCK_IN", "4", "RPT-1", "report fixture"));
+        assertEquals(HttpStatus.CREATED.value(), stock.statusCode(), stock.body());
+
+        HttpResponse<String> report = getWithTokenAndBranch("/api/v1/reports?days=30&bucket=day&deadStockDays=60", managerToken, managerBranchId);
+        assertEquals(HttpStatus.OK.value(), report.statusCode(), report.body());
+        assertTrue(report.body().contains("\"lowStockProducts\":1"), report.body());
+        assertTrue(report.body().contains("\"inventoryValue\":10"), report.body());
+        assertTrue(report.body().contains("\"reorderQuantity\":1.000"), report.body());
+        assertTrue(report.body().contains("\"inbound\":4.000"), report.body());
+
+        HttpResponse<String> dashboard = getWithTokenAndBranch("/api/v1/dashboard/summary", staffToken, staffBranchId);
+        assertEquals(HttpStatus.OK.value(), dashboard.statusCode(), dashboard.body());
+        assertTrue(Pattern.compile("\\\"totalProducts\\\":[1-9][0-9]*").matcher(dashboard.body()).find(), dashboard.body());
+        assertEquals(HttpStatus.FORBIDDEN.value(), getWithTokenAndBranch("/api/v1/reports", staffToken, staffBranchId).statusCode());
+        assertEquals(HttpStatus.NOT_FOUND.value(), getWithTokenAndBranch("/api/v1/reports", managerToken, staffBranchId).statusCode());
+        HttpResponse<String> globalReport = getWithToken("/api/v1/reports", adminToken);
+        assertEquals(HttpStatus.OK.value(), globalReport.statusCode(), globalReport.body());
+        assertTrue(globalReport.body().contains("Report Flour"));
+    }
+
     private static String movementBody(UUID productId,String type,String quantity,String reference,String reason){
         return "{\"productId\":\""+productId+"\",\"movementType\":\""+type+"\",\"quantity\":"+quantity+",\"reference\":"+(reference==null?"null":"\""+reference+"\"")+",\"reason\":\""+reason+"\"}";
     }
