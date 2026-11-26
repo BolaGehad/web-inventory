@@ -52,11 +52,11 @@
 | Agent | Task branch | Base commit | Commit(s) | PR | Status |
 |---|---|---|---|---|---|
 | Codex | `feat/database-foundation` | `d411359` | `7df053c` | Local merge `378828a`; no push | COMPLETE |
-| Codex | `feat/inventory-auth` | `c2a8042` | Pending | Local only; no push | IN PROGRESS |
+| Codex | `feat/inventory-auth` | `c2a8042` | `6db8ba2` | Local merge `e6cd31b`; no push | COMPLETE |
 
 ## Current project status
 
-**Overall status:** Repository reconnaissance is complete. Database foundation is implemented and merged locally. No changes have been pushed.
+**Overall status:** Repository reconnaissance, database foundation, and Inventory authentication/RBAC foundation are implemented and merged locally. No changes have been pushed.
 
 **Current active task:** No task is claimed by default. Claim below before beginning.
 
@@ -70,12 +70,14 @@
 - Confirm actual Nginx config and API Gateway route configuration.
 - Production Kubernetes provider and production topology remain undecided.
 - The owner-approved database baseline is implemented in the V1 migrations.
+- Inventory login and RS256 validation are implemented; a user-provisioning/admin API and the actual React/Nginx integration remain future work.
 
 ## Active task claims
 
 | Agent | Task | Files/modules owned | Started (UTC) | Expected checks | Status |
 |---|---|---|---|---|---|
 | Codex | Database foundation: schema decisions, independent migrations and database configuration | `services/inventory-service`, `services/notification-service`, `AI_COLLABORATION.md` | 2026-11-26 16:50 UTC | Unit/config checks and migration integration tests against PostgreSQL | COMPLETE |
+| Codex | Inventory authentication/RBAC foundation | `services/inventory-service`, related tests/docs, `AI_COLLABORATION.md` | 2026-11-26 17:29 UTC | Unit, PostgreSQL HTTP/security integration, full package | COMPLETE |
 
 ## Implementation board
 
@@ -221,3 +223,10 @@ Append each handoff below using this template:
 - Remaining risks/blockers: login response and role semantics have not been checked against the missing frontend. The repository does not yet provide user registration or an administrative user-provisioning API; account provisioning remains an operator/integration task. Issuer/JWKS paths must be exposed publicly through eventual deployment routing before API Gateway uses them.
 - Next exact action: commit `feat/inventory-auth` locally and merge it into local `main`; no push. Continue with the next roadmap slice on a new feature branch.
 - Claim released / handed to: authentication/RBAC slice implementation and tests complete.
+
+### 2026-11-26 17:56 UTC — Codex — local authentication merge complete
+- Branch and commits: feature commit `6db8ba2` on `feat/inventory-auth`; no-fast-forward merge commit `e6cd31b` on local `main`, based on `c2a8042`.
+- Verification: clean package gate passed before merge; merge introduced no additional file changes.
+- Remote: no push performed per owner direction; local `main` has no upstream tracking branch.
+- Next exact action: start the next roadmap slice on a new local feature branch. Keep the missing React source, initial user provisioning, Nginx/API Gateway routing, and notification authorization contract visible before implementing their dependent routes.
+- Claim released / handed to: authentication/RBAC foundation merged locally; no active claim.
