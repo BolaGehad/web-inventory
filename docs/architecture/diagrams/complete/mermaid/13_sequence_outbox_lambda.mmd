@@ -16,7 +16,7 @@ sequenceDiagram
   Lambda->>NDB: Check eventId/recipient idempotency
   alt First delivery
     NDB-->>Lambda: Not processed
-    Lambda->>Lambda: Evaluate notification rules and recipients
+    Lambda->>Lambda: Evaluate transition rule for supplied branch recipients
     Lambda->>NDB: Insert in-app notification + processed event
     NDB-->>Lambda: Commit
   else Duplicate delivery

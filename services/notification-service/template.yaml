@@ -1,0 +1,138 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Apex Inventory notification event processor and authenticated notification API.
+
+Parameters:
+  InventoryJwtIssuer:
+    Type: String
+    Description: HTTPS issuer used by Inventory JWTs and their public JWKS discovery endpoint.
+  InventoryJwtAudience:
+    Type: String
+    Default: apex-inventory-api
+  NotificationDatabaseUrl:
+    Type: String
+    NoEcho: true
+  NotificationDatabaseUsername:
+    Type: String
+    NoEcho: true
+  NotificationDatabasePassword:
+    Type: String
+    NoEcho: true
+  NotificationDbSubnets:
+    Type: List<AWS::EC2::Subnet::Id>
+  NotificationDbSecurityGroups:
+    Type: List<AWS::EC2::SecurityGroup::Id>
+
+Resources:
+  NotificationApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      Auth:
+        Authorizers:
+          InventoryJwt:
+            JwtConfiguration:
+              issuer: !Ref InventoryJwtIssuer
+              audience:
+                - !Ref InventoryJwtAudience
+            IdentitySource: $request.header.Authorization
+
+  NotificationFailureQueue:
+    Type: AWS::SQS::Queue
+    Properties:
+      MessageRetentionPeriod: 1209600
+
+  NotificationEventProcessor:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: java21
+      Architectures: [x86_64]
+      Handler: com.apex.inventory.notification.handler.StockAlertEventHandler::handleRequest
+      CodeUri: .
+      MemorySize: 512
+      Timeout: 30
+      VpcConfig:
+        SubnetIds: !Ref NotificationDbSubnets
+        SecurityGroupIds: !Ref NotificationDbSecurityGroups
+      Environment:
+        Variables:
+          NOTIFICATION_DB_URL: !Ref NotificationDatabaseUrl
+          NOTIFICATION_DB_USERNAME: !Ref NotificationDatabaseUsername
+          NOTIFICATION_DB_PASSWORD: !Ref NotificationDatabasePassword
+      Policies:
+        - AWSLambdaVPCAccessExecutionRole
+        - SQSSendMessagePolicy:
+            QueueName: !GetAtt NotificationFailureQueue.QueueName
+
+  NotificationApiFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      Runtime: java21
+      Architectures: [x86_64]
+      Handler: com.apex.inventory.notification.handler.NotificationApiHandler::handleRequest
+      CodeUri: .
+      MemorySize: 512
+      Timeout: 15
+      VpcConfig:
+        SubnetIds: !Ref NotificationDbSubnets
+        SecurityGroupIds: !Ref NotificationDbSecurityGroups
+      Environment:
+        Variables:
+          NOTIFICATION_DB_URL: !Ref NotificationDatabaseUrl
+          NOTIFICATION_DB_USERNAME: !Ref NotificationDatabaseUsername
+          NOTIFICATION_DB_PASSWORD: !Ref NotificationDatabasePassword
+      Policies:
+        - AWSLambdaVPCAccessExecutionRole
+      Events:
+        ListNotifications:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NotificationApi
+            Path: /api/notifications
+            Method: GET
+            Auth:
+              Authorizer: InventoryJwt
+        UnreadCount:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NotificationApi
+            Path: /api/notifications/unread-count
+            Method: GET
+            Auth:
+              Authorizer: InventoryJwt
+        MarkRead:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NotificationApi
+            Path: /api/notifications/{id}/read
+            Method: PATCH
+            Auth:
+              Authorizer: InventoryJwt
+        Resolve:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref NotificationApi
+            Path: /api/notifications/{id}/resolve
+            Method: PATCH
+            Auth:
+              Authorizer: InventoryJwt
+
+  NotificationAsyncFailureConfig:
+    Type: AWS::Lambda::EventInvokeConfig
+    Properties:
+      FunctionName: !Ref NotificationEventProcessor
+      Qualifier: $LATEST
+      MaximumRetryAttempts: 2
+      MaximumEventAgeInSeconds: 21600
+      DestinationConfig:
+        OnFailure:
+          Destination: !GetAtt NotificationFailureQueue.Arn
+
+Outputs:
+  NotificationApiBaseUrl:
+    Description: Configure CloudFront /api/notifications/* to this API Gateway HTTP API.
+    Value: !Sub https://${NotificationApi}.execute-api.${AWS::Region}.${AWS::URLSuffix}
+  NotificationEventProcessorArn:
+    Description: Allow the Inventory execution role to invoke this function asynchronously.
+    Value: !GetAtt NotificationEventProcessor.Arn
+  NotificationFailureQueueArn:
+    Value: !GetAtt NotificationFailureQueue.Arn

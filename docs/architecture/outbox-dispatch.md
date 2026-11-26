@@ -1,6 +1,6 @@
 # Inventory outbox dispatch contract
 
-Stock threshold transitions create the inventory outbox row in the same transaction as the stock balance and movement. The outbox row UUID is the notification event's stable `eventId`; every retry sends the same payload and ID.
+Stock threshold transitions, including recovery above the configured minimum, create the inventory outbox row in the same transaction as the stock balance and movement. The outbox row UUID is the notification event's stable `eventId`; every retry sends the same payload and ID. The Inventory service includes the active users assigned to that branch and active system administrators in `recipientUserIds`, so the Notification Lambda does not query `inventory_db`. Migration V5 backfills recipients into pending events created before this contract.
 
 The Inventory dispatcher claims due `PENDING` rows using `FOR UPDATE SKIP LOCKED` and a time-limited lease. It commits the claim before invoking Lambda, so no database transaction is held over network I/O. A crashed worker's `IN_FLIGHT` event becomes claimable after its lease expires. The claim token guards completion updates from stale workers.
 
