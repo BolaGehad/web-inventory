@@ -1,7 +1,7 @@
 erDiagram
   USERS {
     uuid id PK
-    varchar_80 username UK
+    varchar_255 email UK
     varchar_255 password_hash
     varchar_120 display_name
     boolean enabled
@@ -28,14 +28,35 @@ erDiagram
     varchar_80 sku UK
     varchar_180 name
     text description
-    numeric_14_3 quantity_on_hand
-    numeric_14_3 minimum_quantity
     boolean active
     timestamptz created_at
     timestamptz updated_at
   }
+  BRANCHES {
+    uuid id PK
+    varchar_32 code UK
+    varchar_120 name UK
+    varchar_300 address
+    boolean active
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  USER_BRANCHES {
+    uuid user_id PK,FK
+    uuid branch_id PK,FK
+    uuid assigned_by_user_id FK
+    timestamptz assigned_at
+  }
+  BRANCH_INVENTORY {
+    uuid branch_id PK,FK
+    uuid product_id PK,FK
+    numeric_14_3 quantity_on_hand
+    numeric_14_3 minimum_quantity
+    timestamptz updated_at
+  }
   STOCK_MOVEMENTS {
     uuid id PK
+    uuid branch_id FK
     uuid product_id FK
     uuid performed_by_user_id FK
     varchar_24 movement_type
@@ -88,6 +109,11 @@ erDiagram
   CATEGORIES ||--o{ PRODUCTS : categorizes
   PRODUCTS ||--o{ STOCK_MOVEMENTS : history
   USERS ||--o{ STOCK_MOVEMENTS : performs
+  BRANCHES ||--o{ USER_BRANCHES : grants
+  USERS ||--o{ USER_BRANCHES : assigned
+  BRANCHES ||--o{ BRANCH_INVENTORY : holds
+  PRODUCTS ||--o{ BRANCH_INVENTORY : stocked
+  BRANCH_INVENTORY ||--o{ STOCK_MOVEMENTS : history
   %% Logical cross-database references only; deliberately no FK:
   %% NOTIFICATIONS.recipient_user_id -> inventory_db.USERS.id
   %% NOTIFICATION_PREFERENCES.user_id -> inventory_db.USERS.id

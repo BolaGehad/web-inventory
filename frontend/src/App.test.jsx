@@ -21,8 +21,16 @@ describe('Apex Inventory frontend', () => {
 
   it('sends notification requests through the API Gateway prefix with the bearer token', async () => {
     sessionStorage.setItem('apex.accessToken', 'test-jwt');
+    sessionStorage.setItem('apex.branchId', 'branch-1');
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ unreadCount: 1, items: [] }) }));
     await api('/api/notifications');
     expect(fetch).toHaveBeenCalledWith('/api/notifications', expect.objectContaining({ headers: expect.objectContaining({ Authorization: 'Bearer test-jwt' }) }));
+  });
+
+  it('sends the selected branch as context on Inventory API requests', async () => {
+    sessionStorage.setItem('apex.branchId', 'branch-1');
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({}) }));
+    await api('/products');
+    expect(fetch).toHaveBeenCalledWith('/api/v1/products', expect.objectContaining({ headers: expect.objectContaining({ 'X-Branch-Id': 'branch-1' }) }));
   });
 });

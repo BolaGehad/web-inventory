@@ -20,7 +20,7 @@ Git is the project-wide source of truth for code, diagrams, infrastructure, test
 
 ### Branching model
 
-Use a lightweight **feature-branch workflow** with `main` as the only assumed long-lived integration branch. Do not introduce `develop`, release branches, GitFlow, or another permanent branch unless the project owner explicitly chooses it. Each independent task or coherent implementation slice gets its own short-lived branch created from the latest `origin/main`.
+Use a lightweight **feature-branch workflow** with `main` as the only assumed long-lived integration branch. Do not introduce `develop`, release branches, GitFlow, or another permanent branch unless the project owner explicitly chooses it. Each independent task or coherent implementation slice gets its own short-lived branch created from the latest integration branch available. For this project, the owner has directed local-only development: use local `main` as the base, commit the feature branch, then merge locally after verification. Do not push or open a remote PR unless the owner changes this direction.
 
 Branch names MUST use:
 
@@ -94,9 +94,13 @@ Before every commit:
 - inspect `git diff --staged` and confirm no secrets, credentials, local files, build outputs, or unrelated changes;
 - update the shared handoff with actual test evidence.
 
+### Local-only integration workflow
+
+The project owner has authorized local commits and local feature-branch merges while working alone. Complete tests and diff review on the feature branch, update `AI_COLLABORATION.md`, commit, then merge to local `main` with a merge commit. Do not push, create a PR, or publish artifacts unless the owner asks.
+
 ### Push and pull-request rules
 
-1. Push only the task branch: `git push -u origin <branch-name>`.
+1. Remote collaboration is disabled by owner direction for now. If that changes, push only the task branch: `git push -u origin <branch-name>`.
 2. Open a pull request from the task branch into the repository's integration branch (normally `main`). If the agent cannot create a PR, provide the exact title, base/head branches, summary, test evidence, risks, and checklist for the authorized user/maintainer.
 3. PR title SHOULD follow Conventional Commits, e.g. `feat(inventory): add stock adjustment endpoint`.
 4. The PR description MUST state purpose, scope, architecture/API/DB/event impact, migrations, test commands and results, known limitations, and rollback considerations.
@@ -134,7 +138,7 @@ A task is not handed off until all applicable items are true:
 - [ ] Commits follow Conventional Commits and represent coherent changes.
 - [ ] Unit and integration gates in this skill have passed, or blockers are explicitly marked `BLOCKED` and escalated.
 - [ ] `git diff --check` passes and the final diff has been reviewed.
-- [ ] The branch is pushed and a PR is opened/prepared, or a documented reason explains why not.
+- [ ] The branch is pushed and a PR is opened/prepared, or the owner-approved local-only workflow is recorded.
 - [ ] `AI_COLLABORATION.md` records branch, commits, PR link/ID if available, files changed, test evidence, blockers, and next action.
 - [ ] The task claim is released or explicitly handed to the next agent.
 
@@ -152,7 +156,7 @@ A task is not handed off until all applicable items are true:
 
 ### 1. Analyze before coding
 
-1. Inspect the actual repository: directory structure, build files, framework versions, configuration, migrations, existing tests, API contracts, frontend calls, Nginx configuration, and deployment manifests relevant to the task.
+1. Inspect the actual repository: directory structure, build files, framework versions, configuration, migrations, existing tests, API contracts, frontend calls, CloudFront/S3 routing configuration, and deployment manifests relevant to the task.
 2. Trace the requested behavior end-to-end. Identify caller, controller/handler, service, persistence, external adapter, response/event, and failure paths.
 3. Compare the implementation plan against the architecture diagrams. Record any discrepancy; do not silently change service boundaries, actors, endpoint prefixes, data ownership, database ownership, or event semantics.
 4. Identify acceptance criteria, validation rules, authorization requirements, transaction boundaries, idempotency requirements, observability, and backward compatibility.
@@ -226,7 +230,7 @@ Select the appropriate integration scope:
 - **Lambda notification processing:** test handler/event contract, idempotency, malformed events, retry behavior, and persistence. Use the repository's SAM/local adapter or AWS-supported test approach where appropriate; do not require production AWS credentials for ordinary tests.
 - **Inventory-to-Lambda adapter:** verify async invocation payload, event identity, error handling, and configuration switching using a controlled local/test adapter or SDK stub. Also run a local SAM integration where the project setup supports it.
 - **Notification API Gateway boundary:** verify route mapping, JWT validation/identity propagation, request/response contracts, and that recipient identity comes from trusted claims rather than a browser-supplied ID.
-- **Nginx + React + backend integration:** verify `/` serves the SPA and SPA fallback works; `/api/v1/` reaches Inventory; `/api/notifications/` reaches API Gateway; headers, CORS, auth forwarding, and error behavior match the documented contract.
+- **CloudFront/S3 + React + backend integration:** verify `/` serves the SPA and client routes fall back correctly; `/api/v1/` reaches Inventory; `/api/notifications/` reaches API Gateway; origin access, headers, CORS, auth forwarding, and error behavior match the documented contract. For local dev, verify the Vite proxy paths.
 - **Cross-service flow:** test a stock threshold transition through outbox dispatch to in-app notification, including duplicate delivery and downstream failure. No broker is involved.
 
 Use real infrastructure dependencies when compatibility is the thing being tested (e.g., PostgreSQL); use fakes/stubs at true external boundaries when a real AWS environment would be costly or unsafe. Never let tests write to production resources.
@@ -239,7 +243,7 @@ Run, in order, the narrowest fast checks and then the broader checks:
 3. integration tests for changed boundaries;
 4. complete backend test suite;
 5. package/build;
-6. relevant contract/config checks (migrations, OpenAPI, Lambda packaging, Nginx config, Kubernetes manifests);
+6. relevant contract/config checks (migrations, OpenAPI, Lambda packaging, CloudFront/S3 configuration, Kubernetes manifests);
 7. frontend/API contract checks if the change affects the integration surface.
 
 Use the exact commands discovered from the repository (Maven/Gradle/npm/etc.). Do not invent commands or claim they ran if they did not. Capture exit codes and useful failure output.
@@ -298,8 +302,8 @@ For any change touching these flows, add the relevant checks:
 - Inventory service uses only `inventory_db`; notification service uses only `notification_db`.
 - Databases are separate PostgreSQL databases even if hosted on one server.
 - No cross-database foreign keys or direct cross-service database reads.
-- Nginx route prefixes and API contracts match the diagram sources and actual frontend integration.
-- Existing React UI is preserved unless the owner requests a UI change.
+- CloudFront route prefixes and API contracts match the diagram sources and actual frontend integration.
+- Stitch design intent is preserved; workflow gaps may be completed to meet the product requirements confirmed by the owner.
 
 ## Definition of Done
 

@@ -1,6 +1,7 @@
 package com.apex.inventory.database;
 
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -42,6 +43,7 @@ class DatabaseMigrationTest {
             statement.execute("CREATE ROLE inventory_app LOGIN PASSWORD '" + INVENTORY_PASSWORD + "'");
             statement.execute("CREATE DATABASE inventory_db OWNER inventory_app");
             statement.execute("REVOKE CONNECT ON DATABASE inventory_db FROM PUBLIC");
+            statement.execute("CREATE DATABASE legacy_inventory_db OWNER inventory_app");
 
             statement.execute("CREATE ROLE notification_app LOGIN PASSWORD '" + NOTIFICATION_PASSWORD + "'");
             statement.execute("CREATE DATABASE notification_db OWNER notification_app");
@@ -50,6 +52,19 @@ class DatabaseMigrationTest {
 
         Flyway.configure()
                 .dataSource(databaseUrl("inventory_db"), INVENTORY_USERNAME, INVENTORY_PASSWORD)
+                .locations("classpath:db/migration/inventory")
+                .load()
+                .migrate();
+
+        Flyway.configure()
+                .dataSource(databaseUrl("legacy_inventory_db"), INVENTORY_USERNAME, INVENTORY_PASSWORD)
+                .locations("classpath:db/migration/inventory")
+                .target(MigrationVersion.fromVersion("2"))
+                .load()
+                .migrate();
+        seedLegacyInventory();
+        Flyway.configure()
+                .dataSource(databaseUrl("legacy_inventory_db"), INVENTORY_USERNAME, INVENTORY_PASSWORD)
                 .locations("classpath:db/migration/inventory")
                 .load()
                 .migrate();
@@ -65,7 +80,8 @@ class DatabaseMigrationTest {
     void eachMigrationSetCreatesTablesOnlyInItsOwningDatabase() throws SQLException {
         Set<String> inventoryTables = tableNames(INVENTORY_USERNAME, INVENTORY_PASSWORD, "inventory_db");
         assertTrue(inventoryTables.containsAll(Set.of(
-                "users", "roles", "user_roles", "categories", "products", "stock_movements", "outbox_events")));
+                "users", "roles", "user_roles", "branches", "user_branches", "categories", "products",
+                "branch_inventory", "stock_movements", "outbox_events")));
         assertFalse(inventoryTables.contains("notifications"));
         assertFalse(inventoryTables.contains("processed_events"));
 
@@ -95,18 +111,72 @@ class DatabaseMigrationTest {
     void inventoryConstraintsRejectDuplicateSkuAndNegativeStock() throws SQLException {
         try (Connection connection = inventoryConnection()) {
             UUID categoryId = insertCategory(connection, "category-" + UUID.randomUUID());
+            UUID branchId = insertBranch(
+                    connection, "B-" + UUID.randomUUID().toString().substring(0, 10), "Branch " + UUID.randomUUID());
             String sku = "SKU-" + UUID.randomUUID();
-            insertProduct(connection, categoryId, sku, "2.000");
+            insertProduct(connection, categoryId, branchId, sku, "2.000");
 
             SQLException duplicateSku = assertThrows(
                     SQLException.class,
-                    () -> insertProduct(connection, categoryId, sku, "3.000"));
+                    () -> insertProduct(connection, categoryId, branchId, sku, "3.000"));
             assertEquals("23505", duplicateSku.getSQLState());
 
             SQLException negativeQuantity = assertThrows(
                     SQLException.class,
-                    () -> insertProduct(connection, categoryId, "SKU-" + UUID.randomUUID(), "-0.001"));
+                    () -> insertProduct(connection, categoryId, branchId, "SKU-" + UUID.randomUUID(), "-0.001"));
             assertEquals("23514", negativeQuantity.getSQLState());
+        }
+    }
+
+    @Test
+    void v3MigrationPreservesLegacyStockMovementAndStaffScope() throws SQLException {
+        try (Connection connection = DriverManager.getConnection(
+                databaseUrl("legacy_inventory_db"), INVENTORY_USERNAME, INVENTORY_PASSWORD)) {
+            UUID branchId;
+            try (var statement = connection.prepareStatement("SELECT id FROM branches WHERE code = 'MAIN'");
+                 var result = statement.executeQuery()) {
+                assertTrue(result.next());
+                branchId = result.getObject(1, UUID.class);
+            }
+            try (var statement = connection.prepareStatement("""
+                    SELECT bi.quantity_on_hand, bi.minimum_quantity
+                    FROM branch_inventory bi JOIN products p ON p.id = bi.product_id
+                    WHERE bi.branch_id = ? AND p.sku = 'LEGACY-SKU'
+                    """)) {
+                statement.setObject(1, branchId);
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(new java.math.BigDecimal("12.500"), result.getBigDecimal("quantity_on_hand"));
+                    assertEquals(new java.math.BigDecimal("5.000"), result.getBigDecimal("minimum_quantity"));
+                }
+            }
+            try (var statement = connection.prepareStatement("""
+                    SELECT sm.branch_id, sm.quantity_after
+                    FROM stock_movements sm JOIN products p ON p.id = sm.product_id
+                    WHERE p.sku = 'LEGACY-SKU'
+                    """); var result = statement.executeQuery()) {
+                assertTrue(result.next());
+                assertEquals(branchId, result.getObject("branch_id", UUID.class));
+                assertEquals(new java.math.BigDecimal("12.500"), result.getBigDecimal("quantity_after"));
+            }
+            try (var statement = connection.prepareStatement("""
+                    SELECT COUNT(*) FROM user_branches ub JOIN users u ON u.id = ub.user_id
+                    WHERE u.email = 'legacy-staff@example.test' AND ub.branch_id = ?
+                    """)) {
+                statement.setObject(1, branchId);
+                try (var result = statement.executeQuery()) {
+                    assertTrue(result.next());
+                    assertEquals(1, result.getInt(1));
+                }
+            }
+            try (var statement = connection.createStatement(); var result = statement.executeQuery("""
+                    SELECT COUNT(*) FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'products'
+                      AND column_name IN ('quantity_on_hand', 'minimum_quantity')
+                    """)) {
+                assertTrue(result.next());
+                assertEquals(0, result.getInt(1), "stock columns must move off the shared product catalogue");
+            }
         }
     }
 
@@ -189,6 +259,53 @@ class DatabaseMigrationTest {
         return serverUrl.substring(0, serverUrl.lastIndexOf('/') + 1) + database;
     }
 
+    private static void seedLegacyInventory() throws SQLException {
+        try (Connection connection = DriverManager.getConnection(
+                databaseUrl("legacy_inventory_db"), INVENTORY_USERNAME, INVENTORY_PASSWORD)) {
+            UUID userId = UUID.randomUUID();
+            UUID categoryId = UUID.randomUUID();
+            UUID productId = UUID.randomUUID();
+            try (var statement = connection.prepareStatement(
+                    "INSERT INTO users (id, email, password_hash, display_name) VALUES (?, ?, ?, ?)")) {
+                statement.setObject(1, userId);
+                statement.setString(2, "legacy-staff@example.test");
+                statement.setString(3, "{bcrypt}not-a-real-password-hash");
+                statement.setString(4, "Legacy Staff");
+                statement.executeUpdate();
+            }
+            try (var statement = connection.prepareStatement("""
+                    INSERT INTO user_roles (user_id, role_id)
+                    SELECT ?, id FROM roles WHERE name = 'INVENTORY_STAFF'
+                    """)) {
+                statement.setObject(1, userId);
+                statement.executeUpdate();
+            }
+            try (var statement = connection.prepareStatement("INSERT INTO categories (id, name) VALUES (?, ?)")) {
+                statement.setObject(1, categoryId);
+                statement.setString(2, "Legacy category");
+                statement.executeUpdate();
+            }
+            try (var statement = connection.prepareStatement("""
+                    INSERT INTO products (id, category_id, sku, name, unit_price, quantity_on_hand, minimum_quantity)
+                    VALUES (?, ?, 'LEGACY-SKU', 'Legacy product', 2.50, 12.500, 5.000)
+                    """)) {
+                statement.setObject(1, productId);
+                statement.setObject(2, categoryId);
+                statement.executeUpdate();
+            }
+            try (var statement = connection.prepareStatement("""
+                    INSERT INTO stock_movements
+                        (product_id, performed_by_user_id, movement_type, quantity_delta,
+                         quantity_before, quantity_after, reason)
+                    VALUES (?, ?, 'STOCK_IN', 3.000, 9.500, 12.500, 'Legacy migration fixture')
+                    """)) {
+                statement.setObject(1, productId);
+                statement.setObject(2, userId);
+                statement.executeUpdate();
+            }
+        }
+    }
+
     private static Set<String> tableNames(String username, String password, String database) throws SQLException {
         try (Connection connection = DriverManager.getConnection(databaseUrl(database), username, password);
              Statement statement = connection.createStatement();
@@ -213,15 +330,48 @@ class DatabaseMigrationTest {
         return id;
     }
 
-    private static void insertProduct(Connection connection, UUID categoryId, String sku, String quantity)
-            throws SQLException {
+    private static UUID insertBranch(Connection connection, String code, String name) throws SQLException {
+        UUID id = UUID.randomUUID();
         try (var statement = connection.prepareStatement(
-                "INSERT INTO products (category_id, sku, name, unit_price, quantity_on_hand, minimum_quantity) "
-                        + "VALUES (?, ?, 'Integration test product', 12.50, ?, 1.000)")) {
-            statement.setObject(1, categoryId);
-            statement.setString(2, sku);
-            statement.setBigDecimal(3, new java.math.BigDecimal(quantity));
+                "INSERT INTO branches (id, code, name) VALUES (?, ?, ?)")) {
+            statement.setObject(1, id);
+            statement.setString(2, code);
+            statement.setString(3, name);
             statement.executeUpdate();
+        }
+        return id;
+    }
+
+    private static void insertProduct(
+            Connection connection, UUID categoryId, UUID branchId, String sku, String quantity) throws SQLException {
+        boolean originalAutoCommit = connection.getAutoCommit();
+        connection.setAutoCommit(false);
+        try {
+            UUID productId = UUID.randomUUID();
+            try (var statement = connection.prepareStatement("""
+                    INSERT INTO products (id, category_id, sku, name, unit_price)
+                    VALUES (?, ?, ?, 'Integration test product', 12.50)
+                    """)) {
+                statement.setObject(1, productId);
+                statement.setObject(2, categoryId);
+                statement.setString(3, sku);
+                statement.executeUpdate();
+            }
+            try (var statement = connection.prepareStatement("""
+                    INSERT INTO branch_inventory (branch_id, product_id, quantity_on_hand, minimum_quantity)
+                    VALUES (?, ?, ?, 1.000)
+                    """)) {
+                statement.setObject(1, branchId);
+                statement.setObject(2, productId);
+                statement.setBigDecimal(3, new java.math.BigDecimal(quantity));
+                statement.executeUpdate();
+            }
+            connection.commit();
+        } catch (SQLException exception) {
+            connection.rollback();
+            throw exception;
+        } finally {
+            connection.setAutoCommit(originalAutoCommit);
         }
     }
 

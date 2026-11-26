@@ -13,7 +13,7 @@ Read this file before inspecting, planning, or changing this repository.
 
 - Do not start implementation until you have read the relevant architecture diagrams and shared handoff.
 - Do not invent architecture, API routes, database fields, actors, infrastructure, or requirements. Inspect the actual repository and record unresolved decisions.
-- Preserve the existing React frontend. Nginx serves the SPA and routes APIs.
+- Use the owner-supplied Stitch exports as the visual and interaction reference. Preserve their design system while completing workflows to match the approved restaurant branch-inventory features. Production CloudFront serves the React SPA from S3 and routes `/api/v1/*` to Inventory and `/api/notifications/*` to API Gateway/Lambda; local development uses Vite proxies.
 - Keep authentication/JWT/RBAC inside the Inventory Management Service; do not create a separate auth microservice.
 - Keep the two backend capabilities and their database ownership as documented: Spring Boot Inventory Management Service -> `inventory_db`; AWS Lambda Notification Management Service -> `notification_db`.
 - These are two separate PostgreSQL databases, even if hosted on one PostgreSQL server. No cross-database foreign keys or cross-service direct database access.
@@ -48,7 +48,7 @@ Every agent MUST follow the Git governance section in `.agent/skills/backend-dev
 - Work only on a dedicated task branch from the latest integration branch.
 - Never commit directly to `main`; never force-push or discard unowned changes.
 - Use Conventional Commit messages and focused commits.
-- Push the task branch and open/prepare a pull request; merge only with authorized approval and passing checks.
+- The owner has directed that all work remain local: commit the task branch, verify it, then merge locally into `main`. Do not push or create a remote PR unless the owner later requests it.
 - Use separate worktrees/isolated checkouts for parallel agents and coordinate file ownership through `AI_COLLABORATION.md`.
 - Record branch, commits, PR, tests, blockers, and handoff details in the shared collaboration record.
 
