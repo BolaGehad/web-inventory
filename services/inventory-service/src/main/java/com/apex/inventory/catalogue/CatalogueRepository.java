@@ -33,13 +33,19 @@ public class CatalogueRepository {
         return jdbc.query(sql,this::product,branchId,includeInactive,like,like);
     }
     public Optional<Product> product(UUID id,UUID branchId) { return jdbc.query("SELECT "+PRODUCT_COLUMNS+" FROM products p JOIN categories c ON c.id=p.category_id LEFT JOIN branch_inventory bi ON bi.product_id=p.id AND bi.branch_id=? WHERE p.id=?",this::product,branchId,id).stream().findFirst(); }
-    public Product createProduct(UUID id,UUID categoryId,String sku,String name,String description,java.math.BigDecimal price,UUID branchId) {
+    public Product createProduct(UUID id,UUID categoryId,String sku,String name,String description,java.math.BigDecimal price,java.math.BigDecimal minimumQuantity,UUID branchId) {
         jdbc.update("INSERT INTO products(id,category_id,sku,name,description,unit_price) VALUES(?,?,?,?,?,?)",id,categoryId,sku,name,description,price);
-        if (branchId!=null) jdbc.update("INSERT INTO branch_inventory(branch_id,product_id) VALUES(?,?) ON CONFLICT DO NOTHING",branchId,id);
+        if (branchId!=null) {
+            java.math.BigDecimal minimum = minimumQuantity == null ? java.math.BigDecimal.ZERO : minimumQuantity;
+            jdbc.update("INSERT INTO branch_inventory(branch_id,product_id,minimum_quantity) VALUES(?,?,?) ON CONFLICT (branch_id,product_id) DO UPDATE SET minimum_quantity=EXCLUDED.minimum_quantity,updated_at=CURRENT_TIMESTAMP",branchId,id,minimum);
+        }
         return product(id,branchId).orElseThrow();
     }
-    public Product updateProduct(UUID id,UUID categoryId,String sku,String name,String description,java.math.BigDecimal price,Boolean active,UUID branchId) {
+    public Product updateProduct(UUID id,UUID categoryId,String sku,String name,String description,java.math.BigDecimal price,Boolean active,java.math.BigDecimal minimumQuantity,UUID branchId) {
         jdbc.update("UPDATE products SET category_id=?,sku=?,name=?,description=?,unit_price=?,active=COALESCE(?,active),updated_at=CURRENT_TIMESTAMP WHERE id=?",categoryId,sku,name,description,price,active,id);
+        if (branchId!=null && minimumQuantity!=null) {
+            jdbc.update("INSERT INTO branch_inventory(branch_id,product_id,minimum_quantity) VALUES(?,?,?) ON CONFLICT (branch_id,product_id) DO UPDATE SET minimum_quantity=EXCLUDED.minimum_quantity,updated_at=CURRENT_TIMESTAMP",branchId,id,minimumQuantity);
+        }
         return product(id,branchId).orElseThrow();
     }
     public void ensureProduct(UUID id) { if (!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM products WHERE id=?)",Boolean.class,id))) throw new CatalogueNotFoundException("Product",id); }

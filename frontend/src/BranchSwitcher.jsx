@@ -10,16 +10,29 @@ export default function BranchSwitcher() {
 
   useEffect(() => {
     let alive = true;
-    api('/branches').then(data => {
-      if (alive) { setBranches(Array.isArray(data) ? data.filter(branch => branch.active) : data?.items || []); setFailed(false); }
-    }).catch(() => alive && setFailed(true)).finally(() => alive && setLoading(false));
-    return () => { alive = false; };
+    function loadBranches() {
+      setLoading(true);
+      api('/branches').then(data => {
+        if (alive) { setBranches(Array.isArray(data) ? data.filter(branch => branch.active) : data?.items || []); setFailed(false); }
+      }).catch(() => alive && setFailed(true)).finally(() => alive && setLoading(false));
+    }
+    function syncSelection(event) {
+      setSelected(event.detail?.branchId || sessionStorage.getItem('apex.branchId') || '');
+    }
+    loadBranches();
+    window.addEventListener('apex:branches-updated', loadBranches);
+    window.addEventListener('apex:branch-changed', syncSelection);
+    return () => {
+      alive = false;
+      window.removeEventListener('apex:branches-updated', loadBranches);
+      window.removeEventListener('apex:branch-changed', syncSelection);
+    };
   }, []);
 
   useEffect(() => {
     if (loading || failed) return;
     if (selected && branches.some(branch => branch.id === selected)) return;
-    if (branches.length === 1) {
+    if (branches.length >= 1) {
       setSelected(branches[0].id);
       sessionStorage.setItem('apex.branchId', branches[0].id);
       window.dispatchEvent(new CustomEvent('apex:branch-changed', { detail: { branchId: branches[0].id } }));

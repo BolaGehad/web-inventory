@@ -23,14 +23,14 @@ export default function Branches({ user }) {
 
   async function create(event) {
     event.preventDefault(); setBusy(true); setError('');
-    try { await api('/branches', { method: 'POST', body: JSON.stringify(form) }); setOpen(false); setForm({ code: '', name: '', address: '' }); setRefresh(value => value + 1); }
+    try { await api('/branches', { method: 'POST', body: JSON.stringify(form) }); setOpen(false); setForm({ code: '', name: '', address: '' }); setRefresh(value => value + 1); window.dispatchEvent(new CustomEvent('apex:branches-updated')); }
     catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
 
   async function toggle(branch) {
     setBusy(true); setError('');
-    try { await api(`/branches/${branch.id}`, { method: 'PATCH', body: JSON.stringify({ active: !branch.active }) }); setRefresh(value => value + 1); }
+    try { await api(`/branches/${branch.id}`, { method: 'PATCH', body: JSON.stringify({ active: !branch.active }) }); setRefresh(value => value + 1); window.dispatchEvent(new CustomEvent('apex:branches-updated')); }
     catch (error) { setError(error.message); }
     finally { setBusy(false); }
   }
