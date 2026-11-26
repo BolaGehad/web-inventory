@@ -1,25 +1,25 @@
 sequenceDiagram
   actor User
   participant React as Existing React UI
-  participant Nginx
+  participant CloudFront
   participant API as Inventory Spring Boot API
   participant Auth as Auth/User Module
   participant DB as inventory_db
   User->>React: Submit username and password
-  React->>Nginx: POST /api/v1/auth/login
-  Nginx->>API: Forward request
+  React->>CloudFront: POST /api/v1/auth/login
+  CloudFront->>API: Forward request
   API->>Auth: Authenticate credentials
   Auth->>DB: Load user, password hash, roles, enabled status
   DB-->>Auth: User record
   Auth->>Auth: Verify password and account status
   alt Valid credentials
     Auth-->>API: User identity + roles
-    API-->>Nginx: JWT + permitted user profile
-    Nginx-->>React: 200 OK
+    API-->>CloudFront: JWT + permitted user profile
+    CloudFront-->>React: 200 OK
     React-->>User: Open authorized application
   else Invalid / disabled
     Auth-->>API: Authentication failure
-    API-->>Nginx: 401 Unauthorized
-    Nginx-->>React: Error response
+    API-->>CloudFront: 401 Unauthorized
+    CloudFront-->>React: Error response
     React-->>User: Show safe error
   end

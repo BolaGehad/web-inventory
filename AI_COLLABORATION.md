@@ -16,8 +16,8 @@
 ## Project baseline
 
 - Product: Apex Inventory Smart Inventory Management System.
-- Frontend: existing React application; preserve the current UI and behavior unless the owner explicitly requests a change.
-- Web server/reverse proxy: Nginx serves the React SPA and routes APIs.
+- Frontend: owner-supplied Stitch exports are the visual/interaction reference; React source is being created and should preserve its established design system.
+- Production edge/static hosting: AWS CloudFront serves the React SPA from S3 and routes API paths to separate origins (owner-approved ADR-008).
 - Inventory Management Service: Java + Spring Boot, long-running Kubernetes workload. Owns authentication, JWT/RBAC, products, categories, stock operations, stock movement/audit history, reporting, transactional outbox, and event dispatcher.
 - Notification Management Service: AWS Lambda. Owns notification event processing/rules, idempotency, in-app notification creation, listing, unread count, mark-read, resolve, and optional preferences.
 - Databases: separate PostgreSQL databases `inventory_db` and `notification_db`, initially on one PostgreSQL server. Separate credentials; each service accesses only its own database. No cross-database foreign keys.
@@ -67,10 +67,10 @@
 - The repository now uses Java 21, Spring Boot 4.2.0 and the Maven Wrapper 3.10.2.
 - Docker/Testcontainers is available; PostgreSQL 16.15 integration tests pass.
 - Confirm SAM local setup and Lambda runtime/handler conventions.
-- Confirm actual Nginx config and API Gateway route configuration.
+- Implement and verify CloudFront/S3 behavior and API Gateway route configuration.
 - Production Kubernetes provider and production topology remain undecided.
 - The owner-approved database baseline is implemented in the V1 migrations.
-- Inventory login and RS256 validation are implemented; a user-provisioning/admin API and the actual React/Nginx integration remain future work.
+- Inventory login and RS256 validation are implemented; user provisioning/admin API, branch-scoped inventory APIs, CloudFront/S3 deployment, and notification Lambda remain future work.
 
 ## Active task claims
 
@@ -90,7 +90,7 @@
 | 4 | Stock transaction, movement/audit and outbox | NOT STARTED | Unassigned | Required | Required transaction/rollback/concurrency tests | Atomic writes are mandatory |
 | 5 | Outbox dispatcher and Lambda invocation adapter | NOT STARTED | Unassigned | Required | Required adapter/local invocation tests | Async; no broker |
 | 6 | Notification Lambda processing and API | NOT STARTED | Unassigned | Required | Required persistence/idempotency/API tests | Owns notification_db |
-| 7 | Nginx + React + backend integration | NOT STARTED | Unassigned | Required where logic exists | Required route/contract smoke tests | Preserve existing React UI |
+| 7 | CloudFront/S3 + React + backend integration | NOT STARTED | Unassigned | Required where logic exists | Required route/contract smoke tests | Preserve Stitch visual system; owner selected CloudFront/S3 |
 | 8 | Reporting | NOT STARTED | Unassigned | Required | Required DB/API tests | Match manager permissions |
 | 9 | Kubernetes manifests and runtime verification | NOT STARTED | Unassigned | Config tests as applicable | Deployment/smoke tests | Do not assume cluster provider |
 | 10 | CI/CD and infrastructure integration | NOT STARTED | Unassigned | Pipeline/config checks | Build/deploy validation in safe environment | No production deploy without approval |
@@ -106,8 +106,10 @@ Statuses allowed: `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `PASS`, `PASS WITH AP
 | ADR-003 | Inventory invokes Notification Lambda asynchronously via transactional outbox | Decouples stock transaction from notification availability | Accepted baseline |
 | ADR-004 | No message broker | Explicit project constraint; use Lambda async invocation and outbox dispatcher | Accepted baseline |
 | ADR-005 | In-app notifications only | No email/SMS/push delivery in scope | Accepted baseline |
-| ADR-006 | Existing React frontend is preserved; Nginx serves SPA and proxies APIs | Backend integration must fit the installed UI | Accepted baseline |
+| ADR-006 | Original architecture assumed an installed React frontend behind Nginx | Superseded for production hosting by ADR-008; Stitch exports exist, but no React source was in the clone | Superseded |
 | ADR-007 | Production Kubernetes provider is undecided | Avoids inventing cloud/infrastructure commitment | Open |
+| ADR-008 | Production React hosting uses CloudFront with an S3 origin; API prefixes use separate CloudFront origins (Inventory and API Gateway/Lambda) | Owner explicitly confirmed AWS static hosting and the Notification Lambda boundary; supersedes ADR-006's Nginx production assumption | Accepted |
+| ADR-009 | Branch is a first-class inventory location; users receive explicit branch assignments | Owner confirmed branch-scoped inventory and access because branch management is a core product feature | Accepted |
 
 ## Test evidence log
 
@@ -230,3 +232,16 @@ Append each handoff below using this template:
 - Remote: no push performed per owner direction; local `main` has no upstream tracking branch.
 - Next exact action: start the next roadmap slice on a new local feature branch. Keep the missing React source, initial user provisioning, Nginx/API Gateway routing, and notification authorization contract visible before implementing their dependent routes.
 - Claim released / handed to: authentication/RBAC foundation merged locally; no active claim.
+### 2026-11-26 — Codex — React UI alignment claim
+- Task: implement the supplied Stitch UI as the product frontend and correct gaps against the Apex Inventory capabilities/roadmap.
+- Branch/base: `feat/react-frontend-foundation` from local `main` at `a26955a`; local-only per owner direction, no push.
+- Owned paths: new frontend package, Stitch design reference, architecture documentation/diagram source, and this handoff; backend slices must follow lifecycle tests.
+- Verified facts: current clone contains no React package/source and no Nginx config. The owner-supplied Stitch folder contains 16 screen exports (HTML + PNG) and `apex_inventory/DESIGN.md`. Backend currently has DB migrations and auth only; catalogue, stock, notification APIs, reporting, and user-management APIs are not implemented.
+- Acceptance: preserve Stitch visual tokens and screen intent; wire the real auth and any completed API slices; do not represent mock data as live data; provide clear usable routes for dashboard, products, categories, stock operations/history, notifications, reports, and users; run frontend build/lint tests and integration/API checks appropriate to each completed backend slice.
+- Current status: React app foundation is implemented; Stitch HTML button text and screen exports informed routes and controls. The source has 16 screens; its dashboard sample metrics and industrial warehouse/supplier copy are mock concepts, not live data. Owner confirmed CloudFront/S3 hosting and Notification APIs through API Gateway/Lambda, superseding the earlier Nginx assumption.
+- Owner decision: add branch-scoped inventory and access. Proposed model for the next database slice: shared product/category catalogue; stock quantity/minimum, movements and reports scoped by branch; staff/managers limited to assigned branches; system administrators have global scope. Confirmed by owner on 2026-11-26.
+- Implemented: React/Vite entry, responsive shell, dashboard/catalogue/categories/stock/movement/report/notification/user routes, access-token login, product details, API client, individual notification read/resolve actions via `/api/notifications/*`, and local API proxy config. Unimplemented API pages show explicit empty/unavailable states, never fake live records.
+- Architecture docs and diagrams: recorded CloudFront/S3 private SPA origin and separate Inventory and API Gateway/Lambda path origins; updated Nginx assumptions in Mermaid and PlantUML sources and made the stock sequence branch-scoped. 18 modified Mermaid sources rendered. PlantUML renderer is unavailable, so updated PlantUML files are source-reviewed only.
+- Frontend checks: `npm --prefix frontend run build` — PASS; `npm --prefix frontend test` — PASS (2 tests: login request/session and notification API routing). The first test run lacked a DOM environment; jsdom was configured and all tests passed on rerun. Build emits dependency-level `use client` warnings from React Router/Lucide under Vite/Rolldown.
+- Remaining: product/category/branch/stock/report/user APIs and Notification Lambda are not implemented; AWS resources are not deployed. The full frontend/backend/database app is not running yet.
+- Next action: commit and locally merge this UI/hosting-contract slice. Then create a dedicated branch-management/schema/RBAC feature branch before catalogue APIs. No push.

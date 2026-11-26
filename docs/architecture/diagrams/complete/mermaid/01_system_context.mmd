@@ -4,7 +4,7 @@ flowchart LR
   Admin["System Administrator"]
   React["Existing React Web UI"]
   subgraph Apex["Apex Inventory System Boundary"]
-    Nginx["Nginx: SPA Hosting + Reverse Proxy"]
+    CloudFront["CloudFront: S3 SPA + API Routing"]
     Inventory["Inventory Management Service<br/>Java / Spring Boot<br/>Auth + JWT/RBAC + Inventory + Reports + Outbox"]
     Notify["Notification Management Service<br/>AWS Lambda<br/>In-app notification capability"]
     APIGW["Amazon API Gateway<br/>Notification REST API"]
@@ -16,9 +16,9 @@ flowchart LR
   Staff -->|"HTTPS"| React
   Manager -->|"HTTPS"| React
   Admin -->|"HTTPS"| React
-  React -->|"Web requests"| Nginx
-  Nginx -->|"/api/v1/*"| Inventory
-  Nginx -->|"/api/notifications/*"| APIGW
+  React -->|"Web requests"| CloudFront
+  CloudFront -->|"/api/v1/*"| Inventory
+  CloudFront -->|"/api/notifications/*"| APIGW
   APIGW -->|"HTTPS integration"| Notify
   Inventory -->|"SQL, own credentials"| InvDB
   Notify -->|"SQL, own credentials"| NotDB

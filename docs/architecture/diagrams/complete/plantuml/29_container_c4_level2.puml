@@ -7,7 +7,7 @@ actor "Inventory Manager" as manager
 actor "System Administrator" as admin
 rectangle "Apex Inventory System Boundary" {
   component "Existing React SPA\n[React]" as react
-  component "Nginx\n[Static hosting + reverse proxy]" as nginx
+  component "CloudFront\n[S3 SPA + API behaviors]" as nginx
   component "Inventory Management Service\n[Java / Spring Boot on Kubernetes]" as inv
   database "inventory_db\n[PostgreSQL]" as idb
   component "Notification API\n[Amazon API Gateway]" as gateway

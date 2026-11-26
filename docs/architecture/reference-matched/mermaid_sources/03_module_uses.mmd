@@ -1,8 +1,8 @@
 flowchart TB
   UI[React UI] --> Client[Frontend API Client]
-  Client --> Nginx[Nginx Reverse Proxy]
-  Nginx --> InvAPI[Inventory REST API]
-  Nginx --> APIGW[API Gateway]
+  Client --> CloudFront[CloudFront API Routing]
+  CloudFront --> InvAPI[Inventory REST API]
+  CloudFront --> APIGW[API Gateway]
   APIGW --> NotifAPI[Notification API]
   InvAPI --> Security[JWT and RBAC]
   Security --> App[Inventory Application Services]

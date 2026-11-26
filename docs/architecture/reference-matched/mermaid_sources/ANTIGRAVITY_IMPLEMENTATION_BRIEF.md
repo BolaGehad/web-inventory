@@ -4,7 +4,7 @@ Read the architecture PDF/DOCX and every Mermaid source before modifying the rep
 
 ## Agreed architecture
 - Preserve the existing React frontend.
-- Nginx serves the SPA and reverse-proxies APIs.
+- CloudFront serves the SPA and reverse-proxies APIs.
 - Inventory Management Service: Java + Spring Boot, deployed as a Kubernetes workload. Authentication and authorization remain inside this service in the current baseline.
 - Notification Management Service: Java AWS Lambda, exposed synchronously through API Gateway and invoked asynchronously by Inventory for stock-threshold events.
 - Two separate PostgreSQL databases on the same PostgreSQL server initially: `inventory_db` and `notification_db`.
@@ -12,7 +12,7 @@ Read the architecture PDF/DOCX and every Mermaid source before modifying the rep
 - No Kafka, RabbitMQ, Docker Compose, SMS, email or push notifications for stock alerts. Notifications are in-app only.
 - Do not add a separate Authentication microservice.
 
-## Nginx routes
+## CloudFront routes
 - `/` -> React static build with SPA fallback.
 - `/api/v1/*` -> Inventory Service.
 - `/api/notifications/*` -> API Gateway -> Notification Lambda.
@@ -35,7 +35,7 @@ M1 database migrations and separate database roles.
 M2 Inventory Service APIs and auth/RBAC.
 M3 stock transaction, movement ledger and outbox.
 M4 Notification Lambda, API Gateway and idempotency.
-M5 Nginx and React API integration.
+M5 CloudFront and React API integration.
 M6 local Kubernetes + SAM integration.
 M7 CI/CD.
 M8 cloud deployment only after infrastructure decisions are confirmed.

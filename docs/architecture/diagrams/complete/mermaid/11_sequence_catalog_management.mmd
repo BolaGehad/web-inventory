@@ -1,18 +1,18 @@
 sequenceDiagram
   actor Manager
   participant React
-  participant Nginx
+  participant CloudFront
   participant Inventory as Inventory Spring Boot
   participant Catalog as Product/Category Module
   participant DB as inventory_db
   Manager->>React: Create/update product or category
-  React->>Nginx: POST/PUT /api/v1/products or /categories
-  Nginx->>Inventory: Forward request + JWT
+  React->>CloudFront: POST/PUT /api/v1/products or /categories
+  CloudFront->>Inventory: Forward request + JWT
   Inventory->>Inventory: Validate JWT and manager permission
   Inventory->>Catalog: Execute catalog command
   Catalog->>DB: Validate uniqueness and persist changes
   DB-->>Catalog: Saved entity
   Catalog-->>Inventory: Result DTO
-  Inventory-->>Nginx: 200/201 response
-  Nginx-->>React: JSON response
+  Inventory-->>CloudFront: 200/201 response
+  CloudFront-->>React: JSON response
   React-->>Manager: Refresh catalog view

@@ -6,8 +6,8 @@ node "User Device" {
   component "Existing React SPA" as React
 }
 node "Edge Host / Ingress Environment" {
-  component "Nginx
-Static hosting + reverse proxy" as Nginx
+  component "CloudFront
+S3 SPA + API behaviors" as CloudFront
 }
 node "Kubernetes Cluster
 (provider undecided)" {
@@ -31,9 +31,9 @@ node "PostgreSQL Server
 (Notification-owned)" as NDB
 }
 Browser --> React
-React --> Nginx
-Nginx --> Inventory : /api/v1/*
-Nginx --> Gateway : /api/notifications/*
+React --> CloudFront
+CloudFront --> Inventory : /api/v1/*
+CloudFront --> Gateway : /api/notifications/*
 Inventory --> IDB : SQL / inventory credentials
 Dispatcher --> IDB : claim outbox rows
 Inventory --> Dispatcher : same service deployment / worker

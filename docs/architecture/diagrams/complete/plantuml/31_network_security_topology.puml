@@ -2,9 +2,9 @@
 title Apex Inventory — Network Topology / Security Architecture
 cloud "Public Internet" as Internet
 node "User Browser" as Browser
-node "Edge / Nginx Host or Ingress" as Edge {
+node "Edge / CloudFront Host or Ingress" as Edge {
   component "TLS termination
-Nginx" as Nginx
+CloudFront" as CloudFront
 }
 node "Private Application Network" as Private {
   node "Kubernetes Cluster" {
@@ -22,10 +22,10 @@ node "Restricted Data Network" as Data {
   database "PostgreSQL: notification_db" as NDB
 }
 Internet --> Browser
-Browser --> Nginx : HTTPS only
-Nginx --> Inventory : private HTTP/service route
+Browser --> CloudFront : HTTPS only
+CloudFront --> Inventory : private HTTP/service route
 JWT forwarded
-Nginx --> Gateway : HTTPS
+CloudFront --> Gateway : HTTPS
 Inventory --> IDB : TLS SQL + inventory DB role
 Dispatcher --> Invoke : IAM-authorized async invoke
 Invoke --> Lambda

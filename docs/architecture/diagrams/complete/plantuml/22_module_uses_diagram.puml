@@ -1,9 +1,9 @@
 @startuml
 title Apex Inventory — Module Uses Diagram
 skinparam componentStyle rectangle
-[React UI] --> [Nginx routing]
-[Nginx routing] --> [Inventory REST API]
-[Nginx routing] --> [API Gateway]
+[React UI] --> [CloudFront routing]
+[CloudFront routing] --> [Inventory REST API]
+[CloudFront routing] --> [API Gateway]
 [Inventory REST API] --> [JWT / RBAC]
 [Inventory REST API] --> [Catalog Module]
 [Inventory REST API] --> [Stock Module]

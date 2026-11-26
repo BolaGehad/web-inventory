@@ -42,3 +42,17 @@ Run the PostgreSQL migration and database ownership integration tests:
 ## Local databases
 
 See docs/architecture/database-configuration.md and scripts/postgres/provision-databases.sql. Do not use the local bootstrap SQL against production.
+
+# Frontend (local development)
+
+The React application is in `frontend/`. Copy `frontend/.env.example` to `frontend/.env.local`, start the Inventory service on port 8080 and the local Notification API Gateway/SAM endpoint on port 3000, then run:
+
+```powershell
+cd frontend
+npm install
+npm run dev
+```
+
+The Vite development server proxies `/api/v1/*` to Inventory and `/api/notifications/*` to the local notification endpoint. Production hosting is AWS CloudFront with a private S3 SPA origin; CloudFront routes those same API prefixes to Inventory and API Gateway respectively. The notification center talks to the Notification Lambda boundary directly through API Gateway; inventory notification delivery remains asynchronous through the outbox.
+
+The Stitch HTML exports are behavior and visual references. Their seeded enterprise/warehouse examples are not live inventory data. The UI does not display them as current operational records.
