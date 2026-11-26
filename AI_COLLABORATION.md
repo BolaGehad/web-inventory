@@ -51,7 +51,7 @@
 
 | Agent | Task branch | Base commit | Commit(s) | PR | Status |
 |---|---|---|---|---|---|
-| _No task branches recorded yet_ | | | | | |
+| Codex | `feat/database-foundation` | `d411359` | Pending | Local only; no push | IN PROGRESS |
 
 ## Current project status
 
@@ -74,14 +74,14 @@
 
 | Agent | Task | Files/modules owned | Started (UTC) | Expected checks | Status |
 |---|---|---|---|---|---|
-| _No active claims_ | | | | | |
+| Codex | Database foundation: schema decisions, independent migrations and database configuration | `services/inventory-service`, `services/notification-service`, `AI_COLLABORATION.md` | 2026-11-26 16:50 UTC | Unit/config checks and migration integration tests against PostgreSQL | COMPLETE |
 
 ## Implementation board
 
 | Slice | Scope | Status | Owner | Unit tests | Integration tests | Notes / next action |
 |---|---|---|---|---|---|---|
 | 0 | Repository reconnaissance and baseline test run | NOT VERIFIED | Unassigned | Not run/unknown | Not run/unknown | Inspect repository; record build commands, existing failures, frontend API contracts, Nginx, migrations |
-| 1 | Database migrations, separate DBs and credentials | NOT STARTED | Unassigned | Required | Required against PostgreSQL | Confirm schema with repository and owner |
+| 1 | Database migrations, separate DBs and credentials | PASS | Codex | 11 passed | 5 passed on PostgreSQL 16.15 | Separate migrations and ownership checks verified against the owner's approved baseline |
 | 2 | Inventory authentication, JWT and RBAC | NOT STARTED | Unassigned | Required | Required for HTTP/security behavior | Auth remains inside Inventory service |
 | 3 | Product/category APIs | NOT STARTED | Unassigned | Required | Required for API + persistence | Match current React contract |
 | 4 | Stock transaction, movement/audit and outbox | NOT STARTED | Unassigned | Required | Required transaction/rollback/concurrency tests | Atomic writes are mandatory |
@@ -112,7 +112,8 @@ Record actual commands, environment, timestamps, exit codes, and concise output.
 
 | Date/time (UTC) | Agent | Slice | Command | Result | Evidence / failure summary |
 |---|---|---|---|---|---|
-| _No test runs recorded yet_ | | | | | |
+| 2026-11-26 17:17 UTC | Codex | Database foundation | `.\mvnw.cmd -B -ntp -pl services/database-support,services/inventory-service,services/notification-service -am test` (Windows PowerShell, Java 21.0.11, Maven Wrapper 3.10.2) | PASS (exit 0) | 11 tests: 5 database-support, 3 inventory configuration, 3 notification configuration; 0 failures/errors/skips. |
+| 2026-11-26 17:26 UTC | Codex | Database foundation | `.\mvnw.cmd -B -ntp -pl services/database-integration-tests -am test` (Windows PowerShell, Java 21.0.11, Maven Wrapper 3.10.2, Docker Desktop 29.8.0, PostgreSQL 16.15 via `postgres:16-alpine`) | PASS (exit 0) | 5 integration tests passed; Flyway applied both V1 migrations; service database isolation, schema constraints, notification idempotency and lifecycle fields verified. |
 
 ## Handoff log (append-only)
 
@@ -154,3 +155,31 @@ Append each handoff below using this template:
 - Remaining risks/blockers: confirm/restore `DIAGRAM_GUIDE.md`; source React UI is not in the supplied repository or static screen archive; exact API/session contract and proposed role/schema decisions need reconciliation before their dependent slices.
 - Next exact action: commit this documentation baseline locally on `main`; create a dedicated feature branch for the first implementation slice; keep all work local per owner instruction.
 - Claim released / handed to: documentation bootstrap complete; no feature slice claimed yet.
+
+### 2026-11-26 16:50 UTC — Codex — task claim
+- Task: Slice 1 — database foundation, limited to decisions supported by the supplied architecture and a pair of service-owned schemas.
+- Branch/base: `feat/database-foundation` from local `main` at `d411359`; all work stays local; no push.
+- Owned files/modules: `services/inventory-service/`, `services/notification-service/`, and this collaboration record.
+- Acceptance criteria: separate `inventory_db` and `notification_db` migration/configuration boundaries; separate credentials supplied through environment/configuration; no cross-database foreign keys or service access; migrations are repeatable and validated against PostgreSQL.
+- Tests planned: unit/config tests for ownership/configuration and integration tests applying each migration set to isolated PostgreSQL databases. Exact commands await official-version/toolchain research and Docker availability check.
+- Open schema concern: source ERDs disagree on `username` versus `email`, optional product fields, and role names; avoid resolving these silently.
+- Status: in progress; no implementation files edited yet.
+### 2026-11-26 16:51 UTC — Codex — owner decision recorded
+- Owner approved the proposed database baseline: email identity; roles; product unit price and decimal quantities; movement actor/type/before/after/reason/time; notification-owned tables with `(event_id, recipient_user_id)` idempotency; no cross-database foreign keys; preferences deferred until actual UI confirmation.
+- Research-selected local toolchain: Java 21 (installed), Spring Boot 4.2.0, Maven Wrapper 3.10.2, PostgreSQL 19, Flyway 13.12.2, Testcontainers 2.0.5. Official documentation confirms Java 21 is supported by Boot 4.2 and Lambda; Boot 4.2 supports Maven 3.6.3+; Flyway SQL migrations and PostgreSQL plugin; Testcontainers PostgreSQL + JUnit 5 support.
+- References: https://docs.spring.io/spring-boot/system-requirements.html ; https://docs.spring.io/spring-boot/4.2-SNAPSHOT/how-to/data-initialization.html ; https://maven.apache.org/download.cgi ; https://maven.apache.org/tools/wrapper/ ; https://documentation.red-gate.com/flyway/reference/database-driver-reference/postgresql-database ; https://java.testcontainers.org/modules/databases/postgres/ ; https://java.testcontainers.org/test_framework_integration/junit_5/ ; https://www.postgresql.org/about/press/ .
+- Docker Desktop 29.8.0 Linux engine is running for disposable PostgreSQL integration tests. No production credentials or databases will be used.
+
+### 2026-11-26 17:27 UTC — Codex — database foundation complete
+- Task: implement the first roadmap slice for separate Inventory and Notification PostgreSQL databases, ownership validation, and V1 schema migrations.
+- Files/modules changed: Maven multi-module build and wrapper; `database-support`; `inventory-service`; `notification-service`; `database-integration-tests`; PostgreSQL provisioning SQL; environment example, Git ignore, README, database configuration guide, and this log.
+- Repository facts inspected: repository has no React source; only static design exports are available. Inventory deployable app supplies a Spring Boot entry point and guarded Flyway configuration; Notification config is kept in its own module. No Nginx integration or API contract was added in this database slice.
+- Architecture/API/schema decisions: followed the owner's approved baseline (email identity, roles, product price/decimal quantities, stock movement actor/type/before/after/reason/time; notification-owned tables with `(event_id, recipient_user_id)` idempotency; no cross-database foreign keys; defer notification preferences). Migration test uses PostgreSQL 16.15 (`postgres:16-alpine`), an already cached version supported by the Flyway configuration; an attempted PostgreSQL 18 image pull stalled, and PostgreSQL 19 produced a Flyway newer-than-verified warning despite passing.
+- Unit tests: `.\mvnw.cmd -B -ntp -pl services/database-support,services/inventory-service,services/notification-service -am test` — PASS, exit 0, 11 tests.
+- Integration tests: `.\mvnw.cmd -B -ntp -pl services/database-integration-tests -am test` — PASS, exit 0, all module unit suites plus 5 PostgreSQL 16.15 integration tests.
+- Other checks: `git diff --check` — PASS (line-ending normalization warnings only). Docker Desktop 29.8.0. Tests use disposable Testcontainers and hard-coded fixture credentials only; no secrets or external DBs used.
+- Failures and root causes: PostgreSQL driver was initially runtime-only though notification datasource factory compiles against `PGSimpleDataSource`; a datasource URL test asserted the unnormalized URL; PostgreSQL 18 image pull stalled.
+- Fixes applied: made notification PostgreSQL driver a compile dependency; tested normalized datasource database name; used cached PostgreSQL 16.15 image after 18 stalled. Earlier pre-research trial on PostgreSQL 19 also passed 5/5 integration checks, but final repeatable test target is PostgreSQL 16.15.
+- Remaining risks/blockers: no executable React frontend was present in the supplied repository; confirm/restore missing `DIAGRAM_GUIDE.md`; PlantUML renderer was unavailable during reconnaissance. API, authentication, Nginx, and frontend integration remain future roadmap slices and are intentionally untouched here.
+- Next exact action: commit this feature branch locally and merge it locally into `main`; do not push. Next roadmap slice should inspect/settle the API/auth contract against the architecture and the actual frontend when available.
+- Claim released / handed to: database foundation complete; no claim on the next slice.
