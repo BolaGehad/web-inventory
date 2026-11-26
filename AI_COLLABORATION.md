@@ -52,6 +52,7 @@
 | Agent | Task branch | Base commit | Commit(s) | PR | Status |
 |---|---|---|---|---|---|
 | Codex | `feat/database-foundation` | `d411359` | `7df053c` | Local merge `378828a`; no push | COMPLETE |
+| Codex | `feat/inventory-auth` | `c2a8042` | Pending | Local only; no push | IN PROGRESS |
 
 ## Current project status
 
@@ -82,7 +83,7 @@
 |---|---|---|---|---|---|---|
 | 0 | Repository reconnaissance and baseline test run | NOT VERIFIED | Unassigned | Not run/unknown | Not run/unknown | Inspect repository; record build commands, existing failures, frontend API contracts, Nginx, migrations |
 | 1 | Database migrations, separate DBs and credentials | PASS | Codex | 11 passed | 5 passed on PostgreSQL 16.15 | Separate migrations and ownership checks verified against the owner's approved baseline |
-| 2 | Inventory authentication, JWT and RBAC | NOT STARTED | Unassigned | Required | Required for HTTP/security behavior | Auth remains inside Inventory service |
+| 2 | Inventory authentication, JWT and RBAC | PASS | Codex | 13 passed | 6 HTTP/security tests passed | Login, role claims and API Gateway-compatible RS256 metadata implemented; refresh deferred per owner decision |
 | 3 | Product/category APIs | NOT STARTED | Unassigned | Required | Required for API + persistence | Match current React contract |
 | 4 | Stock transaction, movement/audit and outbox | NOT STARTED | Unassigned | Required | Required transaction/rollback/concurrency tests | Atomic writes are mandatory |
 | 5 | Outbox dispatcher and Lambda invocation adapter | NOT STARTED | Unassigned | Required | Required adapter/local invocation tests | Async; no broker |
@@ -114,6 +115,7 @@ Record actual commands, environment, timestamps, exit codes, and concise output.
 |---|---|---|---|---|---|
 | 2026-11-26 17:17 UTC | Codex | Database foundation | `.\mvnw.cmd -B -ntp -pl services/database-support,services/inventory-service,services/notification-service -am test` (Windows PowerShell, Java 21.0.11, Maven Wrapper 3.10.2) | PASS (exit 0) | 11 tests: 5 database-support, 3 inventory configuration, 3 notification configuration; 0 failures/errors/skips. |
 | 2026-11-26 17:26 UTC | Codex | Database foundation | `.\mvnw.cmd -B -ntp -pl services/database-integration-tests -am test` (Windows PowerShell, Java 21.0.11, Maven Wrapper 3.10.2, Docker Desktop 29.8.0, PostgreSQL 16.15 via `postgres:16-alpine`) | PASS (exit 0) | 5 integration tests passed; Flyway applied both V1 migrations; service database isolation, schema constraints, notification idempotency and lifecycle fields verified. |
+| 2026-11-26 17:55 UTC | Codex | Authentication/RBAC | `.\mvnw.cmd -B -ntp clean package` (Windows PowerShell, Java 21.0.11, Maven Wrapper 3.10.2, Docker Desktop 29.8.0, PostgreSQL 16.15) | PASS (exit 0) | 33 tests total: 21 unit tests, 6 HTTP/security integration tests and 6 migration/database integration tests; 0 failures/errors/skips. All five Maven modules packaged. |
 
 ## Handoff log (append-only)
 
@@ -191,3 +193,31 @@ Append each handoff below using this template:
 - Remote: no push performed. The empty GitHub origin has no `main` branch; local `main` no longer tracks the missing `origin/main` ref.
 - Next exact action: continue only with the next roadmap slice after checking the real frontend source/API contract when it becomes available; current checkout is local `main`.
 - Claim released / handed to: Slice 1 merged locally; no active claim.
+
+### 2026-11-26 17:29 UTC — Codex — auth/RBAC task claim
+- Task: Slice 2 — Inventory-owned authentication and RBAC foundation.
+- Branch/base: `feat/inventory-auth` from local `main` at `c2a8042`; owner-directed local-only work, no push.
+- Owned files/modules: `services/inventory-service/`, its tests and migrations if contract decisions require them, and this shared handoff.
+- Architecture sources reviewed: project overview roles and identity/access section; full Mermaid authentication sequence and logical ERD; PlantUML user/role domain model; reference-matched authentication sequence and domain model. Contract overlap: `/api/v1/auth/login` is established; email identity is owner-approved; token response differs across diagrams, and the actual React source is absent.
+- Acceptance criteria: email/password login through Inventory; disabled/unknown users receive the same safe 401; stored passwords use an adaptive one-way encoder; JWT validation/RBAC remain in Inventory; no self-registration or refresh flow.
+- Planned unit tests: credential validation, enabled/disabled accounts, invalid password, user-not-found equivalence, JWT claim/expiry, role authorization, password encoding.
+- Planned integration tests: real Spring HTTP/security path with Testcontainers PostgreSQL, migration, valid/invalid login, protected route authorization, and inactive user denial.
+- Research: version-matched Spring Security docs and Spring Boot 4.2.0 dependency coordinates; AWS API Gateway native JWT authorizer requires RSA-based signatures and an OIDC discovery document with a reachable JWKS URL.
+- References: https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html ; https://docs.spring.io/spring-security/reference/features/authentication/password-storage.html ; https://docs.spring.io/spring-boot/appendix/dependency-versions/coordinates.html ; https://docs.aws.amazon.com/apigateway/latest/developerguide/http-api-jwt-authorizer.html .
+- Owner decisions: access JWT in JSON only, no refresh cookie/endpoint for now; canonical role IDs `INVENTORY_STAFF`, `INVENTORY_MANAGER`, and `SYSTEM_ADMINISTRATOR`; enforce only documented responsibilities. The role IDs are approved, while frontend response and role-display compatibility remain unverified because React source is absent.
+- Status: implementation and tests complete; local commit/merge remains.
+- Claim released / handed to: this slice is ready for local commit and merge; no push.
+
+### 2026-11-26 17:55 UTC — Codex — authentication/RBAC slice verified
+- Task: implement Inventory-owned login, RS256 access tokens, role authorities and public JWKS/discovery metadata.
+- Files/modules changed: Inventory auth controller/service/repository/DTOs; JWT key/encoder/decoder/security configuration; discovery endpoints; Inventory V2 role/email migration; Testcontainers HTTP integration tests; database integration test resources; environment example; README and auth/database configuration docs; collaboration log.
+- Repository/architecture facts: documented login path is `POST /api/v1/auth/login`; owner confirmed access-token-only JSON and the three project role identifiers. Native API Gateway JWT authorizers require RSA/ECDSA and issuer OIDC discovery/JWKS; this is why signing uses RS256. No executable React frontend or Nginx config exists in the repository, so UI response compatibility remains unverified.
+- Unit tests: `.\mvnw.cmd -B -ntp -pl services/database-support,services/inventory-service -am test` — PASS, 13 Inventory/database-support unit tests at the time of that run. The final clean package reran all test suites after the HTTP integration test was moved into the Inventory test source set.
+- HTTP/security integration tests: `InventoryAuthenticationHttpIntegrationTest` — 6 passed on Testcontainers PostgreSQL 16.15; verified email normalization, login/profile, disabled/unknown/wrong-password responses, bearer validation, audience enforcement, RBAC and public-only JWKS.
+- Database integration tests: `DatabaseMigrationTest` — 6 passed on PostgreSQL 16.15; verified both service migration sets, seeded role IDs, case-insensitive email uniqueness, schema constraints, database separation, notification idempotency and lifecycle fields.
+- Full build: `.\mvnw.cmd -B -ntp clean package` — PASS, exit 0; 33 tests total (21 unit, 12 integration) and five modules packaged. Docker Desktop 29.8.0; Java 21.0.11; Maven Wrapper 3.10.2.
+- Failures and root causes: an initial JWT unit-test instant was expired against the decoder's system clock; a non-URL issuer was invalid; an integration fixture attempted to insert users before Flyway ran; the first package run exposed Spring Boot's repackaged jar layout when integration tests depended on application classes.
+- Fixes applied: fixed-clock timestamp validator and HTTPS issuer; moved fixture seeding after context migration; moved HTTP integration tests into the Inventory service test source set; copied migration resources directly into the DB integration-test module rather than depending on the repackaged executable jar. Final clean package passes.
+- Remaining risks/blockers: login response and role semantics have not been checked against the missing frontend. The repository does not yet provide user registration or an administrative user-provisioning API; account provisioning remains an operator/integration task. Issuer/JWKS paths must be exposed publicly through eventual deployment routing before API Gateway uses them.
+- Next exact action: commit `feat/inventory-auth` locally and merge it into local `main`; no push. Continue with the next roadmap slice on a new feature branch.
+- Claim released / handed to: authentication/RBAC slice implementation and tests complete.

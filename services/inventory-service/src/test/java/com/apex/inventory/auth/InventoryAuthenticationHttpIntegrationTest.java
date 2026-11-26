@@ -1,0 +1,285 @@
+package com.apex.inventory.auth;
+
+import com.nimbusds.jose.JWSAlgorithm;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.source.ImmutableJWKSet;
+import com.apex.inventory.InventoryManagementApplication;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
+import org.springframework.security.oauth2.jwt.JwsHeader;
+import org.springframework.security.oauth2.jwt.JwtClaimsSet;
+import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.sql.Connection;
+import java.sql.DriverManager;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.util.Base64;
+import java.util.UUID;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.time.Instant;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@Testcontainers
+@SpringBootTest(classes = InventoryManagementApplication.class, webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
+@Import(InventoryAuthenticationHttpIntegrationTest.ProtectedRouteConfiguration.class)
+class InventoryAuthenticationHttpIntegrationTest {
+    private static final String DB_USERNAME = "inventory_app";
+    private static final String DB_PASSWORD = "inventory-test-password";
+    private static final String MANAGER_EMAIL = "manager@example.test";
+    private static final String STAFF_EMAIL = "staff@example.test";
+    private static final String MANAGER_PASSWORD = "manager-test-password";
+    private static final String STAFF_PASSWORD = "staff-test-password";
+    private static final String DISABLED_EMAIL = "disabled@example.test";
+    private static final String DISABLED_PASSWORD = "disabled-test-password";
+    private static final String JWT_ISSUER = "https://apex-auth.integration.test";
+    private static final String JWT_AUDIENCE = "apex-inventory-api";
+    private static final KeyPair JWT_KEY_PAIR = createJwtKeyPair();
+    private static final Pattern TOKEN_PATTERN = Pattern.compile("\"accessToken\":\"([^\"]+)\"");
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    @Container
+    private static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16-alpine")
+            .withDatabaseName("inventory_db")
+            .withUsername(DB_USERNAME)
+            .withPassword(DB_PASSWORD);
+
+    @LocalServerPort
+    private int port;
+
+    @DynamicPropertySource
+    static void configureDatabaseAndJwt(DynamicPropertyRegistry properties) {
+        properties.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        properties.add("spring.datasource.username", POSTGRES::getUsername);
+        properties.add("spring.datasource.password", POSTGRES::getPassword);
+        properties.add("apex.jwt.private-key-base64", () -> Base64.getEncoder().encodeToString(
+                JWT_KEY_PAIR.getPrivate().getEncoded()));
+        properties.add("apex.jwt.public-key-base64", () -> Base64.getEncoder().encodeToString(
+                JWT_KEY_PAIR.getPublic().getEncoded()));
+        properties.add("apex.jwt.issuer", () -> JWT_ISSUER);
+        properties.add("apex.jwt.audience", () -> JWT_AUDIENCE);
+        properties.add("apex.jwt.access-token-ttl", () -> "PT15M");
+    }
+
+    @BeforeEach
+    void addTestUsers() throws Exception {
+        try (Connection connection = DriverManager.getConnection(
+                POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword())) {
+            addUser(connection, MANAGER_EMAIL, MANAGER_PASSWORD, "Manager", true, "INVENTORY_MANAGER");
+            addUser(connection, STAFF_EMAIL, STAFF_PASSWORD, "Staff", true, "INVENTORY_STAFF");
+            addUser(connection, DISABLED_EMAIL, DISABLED_PASSWORD, "Disabled", false, "INVENTORY_STAFF");
+        }
+    }
+
+    @Test
+    void loginReturnsBearerJwtAndProfileAndTokenAuthorizesByRole() throws Exception {
+        HttpResponse<String> response = postLogin(" Manager@Example.Test ", MANAGER_PASSWORD);
+
+        assertEquals(HttpStatus.OK.value(), response.statusCode());
+        assertTrue(response.body().contains("\"tokenType\":\"Bearer\""));
+        assertTrue(response.body().contains("\"email\":\"" + MANAGER_EMAIL + "\""));
+        assertTrue(response.body().contains("INVENTORY_MANAGER"));
+        assertFalse(response.headers().firstValue(HttpHeaders.SET_COOKIE).isPresent());
+
+        String token = tokenFrom(response.body());
+        HttpResponse<String> authorized = getWithToken("/api/test-auth/manager", token);
+        assertEquals(HttpStatus.OK.value(), authorized.statusCode());
+        assertEquals("manager access", authorized.body());
+    }
+
+    @Test
+    void exposesOidcDiscoveryAndOnlyThePublicRsaJwk() throws Exception {
+        HttpResponse<String> discovery = get("/.well-known/openid-configuration");
+        HttpResponse<String> jwks = get("/.well-known/jwks.json");
+
+        assertEquals(HttpStatus.OK.value(), discovery.statusCode());
+        assertTrue(discovery.body().contains("\"issuer\":\"" + JWT_ISSUER + "\""));
+        assertTrue(discovery.body().contains("\"jwks_uri\":\"" + JWT_ISSUER + "/.well-known/jwks.json\""));
+        assertEquals(HttpStatus.OK.value(), jwks.statusCode());
+        assertTrue(jwks.body().contains("\"kid\":\"apex-rsa-v1\""));
+        assertTrue(jwks.body().contains("\"kty\":\"RSA\""));
+        assertFalse(jwks.body().contains("\"d\":"), "JWKS must never publish the private exponent");
+    }
+
+    @Test
+    void missingOrInvalidBearerTokenCannotReachProtectedRoute() throws Exception {
+        HttpResponse<String> missing = get("/api/test-auth/manager");
+        HttpResponse<String> invalid = getWithToken("/api/test-auth/manager", "not-a-jwt");
+
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), missing.statusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), invalid.statusCode());
+    }
+
+    @Test
+    void rejectsTokenWithAnUnexpectedAudience() throws Exception {
+        String token = tokenWithAudience("untrusted-api");
+
+        HttpResponse<String> response = getWithToken("/api/test-auth/manager", token);
+
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), response.statusCode());
+    }
+
+    @Test
+    void staffCannotUseManagerOnlyOperation() throws Exception {
+        String token = tokenFrom(postLogin(STAFF_EMAIL, STAFF_PASSWORD).body());
+
+        HttpResponse<String> response = getWithToken("/api/test-auth/manager", token);
+
+        assertEquals(HttpStatus.FORBIDDEN.value(), response.statusCode());
+    }
+
+    @Test
+    void wrongPasswordUnknownUserAndDisabledUserReceiveSameUnauthorizedStatus() throws Exception {
+        HttpResponse<String> wrongPassword = postLogin(MANAGER_EMAIL, "wrong-password");
+        HttpResponse<String> unknown = postLogin("missing@example.test", "any-password");
+        HttpResponse<String> disabled = postLogin(DISABLED_EMAIL, DISABLED_PASSWORD);
+
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), wrongPassword.statusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), unknown.statusCode());
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), disabled.statusCode());
+        assertFalse(unknown.body().contains("missing@example.test"));
+    }
+
+    private HttpResponse<String> postLogin(String email, String password) throws Exception {
+        String json = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+        HttpRequest request = HttpRequest.newBuilder(uri("/api/v1/auth/login"))
+                .header("Content-Type", "application/json")
+                .POST(HttpRequest.BodyPublishers.ofString(json))
+                .build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> get(String path) throws Exception {
+        return HTTP.send(HttpRequest.newBuilder(uri(path)).GET().build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private HttpResponse<String> getWithToken(String path, String token) throws Exception {
+        HttpRequest request = HttpRequest.newBuilder(uri(path))
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
+                .GET()
+                .build();
+        return HTTP.send(request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private URI uri(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
+    private static String tokenFrom(String json) {
+        Matcher matcher = TOKEN_PATTERN.matcher(json);
+        assertTrue(matcher.find(), "login response should contain an access token");
+        return matcher.group(1);
+    }
+
+    private static String tokenWithAudience(String audience) {
+        RSAKey signingJwk = new RSAKey.Builder((java.security.interfaces.RSAPublicKey) JWT_KEY_PAIR.getPublic())
+                .privateKey((java.security.interfaces.RSAPrivateKey) JWT_KEY_PAIR.getPrivate())
+                .algorithm(JWSAlgorithm.RS256)
+                .keyID(JwtSecurityConfiguration.JWT_KEY_ID)
+                .build();
+        NimbusJwtEncoder encoder = new NimbusJwtEncoder(new ImmutableJWKSet<>(new JWKSet(signingJwk)));
+        Instant now = Instant.now();
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer(JWT_ISSUER)
+                .subject(UUID.randomUUID().toString())
+                .audience(List.of(audience))
+                .issuedAt(now)
+                .expiresAt(now.plusSeconds(300))
+                .claim("roles", List.of("INVENTORY_MANAGER"))
+                .build();
+        JwsHeader header = JwsHeader.with(SignatureAlgorithm.RS256)
+                .keyId(JwtSecurityConfiguration.JWT_KEY_ID)
+                .build();
+        return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    }
+
+    private static void addUser(
+            Connection connection, String email, String password, String displayName,
+            boolean enabled, String roleName) throws Exception {
+        UUID userId = UUID.nameUUIDFromBytes(email.getBytes(StandardCharsets.UTF_8));
+        String passwordHash = "{bcrypt}" + new org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder()
+                .encode(password);
+        try (PreparedStatement insert = connection.prepareStatement(
+                "INSERT INTO users (id, email, password_hash, display_name, enabled) VALUES (?, ?, ?, ?, ?) "
+                        + "ON CONFLICT (id) DO UPDATE SET password_hash = EXCLUDED.password_hash, "
+                        + "display_name = EXCLUDED.display_name, enabled = EXCLUDED.enabled")) {
+            insert.setObject(1, userId);
+            insert.setString(2, email);
+            insert.setString(3, passwordHash);
+            insert.setString(4, displayName);
+            insert.setBoolean(5, enabled);
+            insert.executeUpdate();
+        }
+        UUID roleId;
+        try (PreparedStatement query = connection.prepareStatement("SELECT id FROM roles WHERE name = ?")) {
+            query.setString(1, roleName);
+            try (ResultSet result = query.executeQuery()) {
+                assertTrue(result.next());
+                roleId = result.getObject("id", UUID.class);
+            }
+        }
+        try (PreparedStatement assign = connection.prepareStatement(
+                "INSERT INTO user_roles (user_id, role_id) VALUES (?, ?) ON CONFLICT DO NOTHING")) {
+            assign.setObject(1, userId);
+            assign.setObject(2, roleId);
+            assign.executeUpdate();
+        }
+    }
+
+    private static KeyPair createJwtKeyPair() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception exception) {
+            throw new ExceptionInInitializerError(exception);
+        }
+    }
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ProtectedRouteConfiguration {
+        @Bean
+        ProtectedTestController protectedTestController() {
+            return new ProtectedTestController();
+        }
+    }
+
+    @RestController
+    static class ProtectedTestController {
+        @GetMapping("/api/test-auth/manager")
+        @PreAuthorize("hasRole('INVENTORY_MANAGER')")
+        String managerOnly() {
+            return "manager access";
+        }
+    }
+}
