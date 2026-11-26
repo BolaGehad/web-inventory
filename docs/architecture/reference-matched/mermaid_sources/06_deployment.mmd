@@ -4,7 +4,7 @@ flowchart TB
   end
   subgraph Edge["AWS Edge"]
     CloudFront[CloudFront Distribution]
-    S3[(Private S3 React SPA origin)]
+    S3[(Private S3 React SPA origin via CloudFront OAC)]
   end
   subgraph K8s["Kubernetes Cluster"]
     Inv[Inventory Service Pods - Spring Boot]
@@ -18,7 +18,7 @@ flowchart TB
   Browser -->|HTTPS| CloudFront
   CloudFront -->|SPA origin| S3
   CloudFront -->|/api/v1/* HTTPS origin| Inv
-  CloudFront -->|/api/notifications/* HTTPS origin| APIGW
+  CloudFront -->|/api/notifications* HTTPS origin| APIGW
   Inv -->|Async Invoke| Lambda
   Inv -->|inventory_db| RDS
   Lambda -->|notification_db| RDS
