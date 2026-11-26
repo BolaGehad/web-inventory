@@ -245,3 +245,4 @@ Append each handoff below using this template:
 - Frontend checks: `npm --prefix frontend run build` — PASS; `npm --prefix frontend test` — PASS (2 tests: login request/session and notification API routing). The first test run lacked a DOM environment; jsdom was configured and all tests passed on rerun. Build emits dependency-level `use client` warnings from React Router/Lucide under Vite/Rolldown.
 - Remaining: product/category/branch/stock/report/user APIs and Notification Lambda are not implemented; AWS resources are not deployed. The full frontend/backend/database app is not running yet.
 - Next action: commit and locally merge this UI/hosting-contract slice. Then create a dedicated branch-management/schema/RBAC feature branch before catalogue APIs. No push.
+- Local merge complete: feature commit `89061a5` merged as `c15fe3f` on local `main`; no push. React checks and Mermaid render evidence are recorded above. Claim released.
