@@ -111,6 +111,30 @@ class DatabaseMigrationTest {
     }
 
     @Test
+    void inventorySeedsCanonicalRolesAndRejectsCaseInsensitiveDuplicateEmail() throws SQLException {
+        try (Connection connection = inventoryConnection();
+             Statement statement = connection.createStatement();
+             var result = statement.executeQuery(
+                     "SELECT name FROM roles WHERE name IN "
+                             + "('INVENTORY_STAFF', 'INVENTORY_MANAGER', 'SYSTEM_ADMINISTRATOR')")) {
+            java.util.HashSet<String> roles = new java.util.HashSet<>();
+            while (result.next()) {
+                roles.add(result.getString(1));
+            }
+            assertEquals(Set.of("INVENTORY_STAFF", "INVENTORY_MANAGER", "SYSTEM_ADMINISTRATOR"), roles);
+        }
+
+        try (Connection connection = inventoryConnection()) {
+            String email = "auth-case-" + UUID.randomUUID() + "@example.test";
+            insertUser(connection, email);
+            SQLException duplicateEmail = assertThrows(
+                    SQLException.class,
+                    () -> insertUser(connection, email.toUpperCase(java.util.Locale.ROOT)));
+            assertEquals("23505", duplicateEmail.getSQLState());
+        }
+    }
+
+    @Test
     void notificationIdempotencyIsScopedToEventAndRecipientAndReadIsNotResolve() throws SQLException {
         String eventId = "event-" + UUID.randomUUID();
         UUID firstRecipient = UUID.randomUUID();
@@ -197,6 +221,14 @@ class DatabaseMigrationTest {
             statement.setObject(1, categoryId);
             statement.setString(2, sku);
             statement.setBigDecimal(3, new java.math.BigDecimal(quantity));
+            statement.executeUpdate();
+        }
+    }
+
+    private static void insertUser(Connection connection, String email) throws SQLException {
+        try (var statement = connection.prepareStatement(
+                "INSERT INTO users (email, password_hash, display_name) VALUES (?, '{bcrypt}test-hash', 'Test User')")) {
+            statement.setString(1, email);
             statement.executeUpdate();
         }
     }

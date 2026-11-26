@@ -17,21 +17,23 @@ The design archive under docs/design-reference/ contains static screen exports; 
 
 The Inventory service owns inventory_db. The Notification Lambda owns notification_db. Service credentials are separate, and neither service has access to the other database.
 
+Inventory login and JWT configuration are documented in docs/architecture/authentication.md. The authentication implementation uses RS256 so a compatible API Gateway JWT authorizer can fetch public signing keys from the Inventory service's JWKS metadata.
+
 ## Build and verification
 
-The project uses the Maven Wrapper and Java 21.
+The project uses the Maven Wrapper and Java 21. Docker Desktop must be running for the Testcontainers-based HTTP and database integration tests.
 
 ~~~powershell
 .\mvnw.cmd test
 ~~~
 
-Run the unit-test modules without the database integration module:
+Run the Inventory unit and HTTP/security integration tests:
 
 ~~~powershell
 .\mvnw.cmd -pl services/database-support,services/inventory-service,services/notification-service -am test
 ~~~
 
-Run the PostgreSQL migration and ownership integration tests (Docker Desktop must be running):
+Run the PostgreSQL migration and database ownership integration tests:
 
 ~~~powershell
 .\mvnw.cmd -pl services/database-integration-tests -am test

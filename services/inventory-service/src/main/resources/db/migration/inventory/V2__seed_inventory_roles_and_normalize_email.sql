@@ -1,0 +1,5 @@
+INSERT INTO roles (name)
+VALUES ('INVENTORY_STAFF'), ('INVENTORY_MANAGER'), ('SYSTEM_ADMINISTRATOR')
+ON CONFLICT (name) DO NOTHING;
+
+CREATE UNIQUE INDEX uq_users_email_case_insensitive ON users (LOWER(email));
