@@ -1,0 +1,39 @@
+@startuml
+title Apex Inventory — Illustrative Object Snapshot
+object "manager1:User" as manager1 {
+  id = 8b...101
+  username = manager
+  enabled = true
+}
+object "roleManager:Role" as roleManager {
+  name = INVENTORY_MANAGER
+}
+object "category1:Category" as category1 {
+  name = Consumables
+}
+object "product1:Product" as product1 {
+  sku = SKU-1001
+  name = Printer Paper
+  quantityOnHand = 4
+  minimumQuantity = 10
+}
+object "movement1:StockMovement" as movement1 {
+  type = STOCK_OUT
+  quantityDelta = -3
+  quantityAfter = 4
+}
+object "event1:OutboxEvent" as event1 {
+  eventType = LOW_STOCK
+  status = PENDING
+}
+manager1 -- roleManager
+category1 -- product1
+product1 -- movement1
+manager1 -- movement1
+product1 .. event1
+note bottom
+  Example state only. IDs and quantities are illustrative,
+  not production data. Notification object is omitted because
+  it belongs to a separate service/database boundary.
+end note
+@enduml

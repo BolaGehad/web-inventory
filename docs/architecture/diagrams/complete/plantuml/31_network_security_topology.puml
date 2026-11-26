@@ -1,0 +1,44 @@
+@startuml
+title Apex Inventory — Network Topology / Security Architecture
+cloud "Public Internet" as Internet
+node "User Browser" as Browser
+node "Edge / Nginx Host or Ingress" as Edge {
+  component "TLS termination
+Nginx" as Nginx
+}
+node "Private Application Network" as Private {
+  node "Kubernetes Cluster" {
+    component "Inventory Spring Boot Service" as Inventory
+    component "Outbox Dispatcher" as Dispatcher
+  }
+}
+cloud "AWS Service Plane" as AWS {
+  component "API Gateway" as Gateway
+  component "Notification Lambda" as Lambda
+  component "Lambda Invoke API" as Invoke
+}
+node "Restricted Data Network" as Data {
+  database "PostgreSQL: inventory_db" as IDB
+  database "PostgreSQL: notification_db" as NDB
+}
+Internet --> Browser
+Browser --> Nginx : HTTPS only
+Nginx --> Inventory : private HTTP/service route
+JWT forwarded
+Nginx --> Gateway : HTTPS
+Inventory --> IDB : TLS SQL + inventory DB role
+Dispatcher --> Invoke : IAM-authorized async invoke
+Invoke --> Lambda
+Gateway --> Lambda : API integration
+Lambda --> NDB : TLS SQL + notification DB role
+note right of Inventory
+  JWT validation, RBAC,
+  input validation, audit trail,
+  secrets outside source control.
+end note
+note right of Data
+  Separate DBs and credentials.
+  Restrict inbound DB access to
+  owning service only.
+end note
+@enduml

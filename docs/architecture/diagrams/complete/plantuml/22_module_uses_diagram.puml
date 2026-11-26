@@ -1,0 +1,29 @@
+@startuml
+title Apex Inventory — Module Uses Diagram
+skinparam componentStyle rectangle
+[React UI] --> [Nginx routing]
+[Nginx routing] --> [Inventory REST API]
+[Nginx routing] --> [API Gateway]
+[Inventory REST API] --> [JWT / RBAC]
+[Inventory REST API] --> [Catalog Module]
+[Inventory REST API] --> [Stock Module]
+[Inventory REST API] --> [Reporting Module]
+[Stock Module] --> [Inventory Persistence]
+[Stock Module] --> [Outbox Module]
+[Outbox Module] --> [Lambda Invoker Adapter]
+[Lambda Invoker Adapter] --> [AWS Lambda Invoke API]
+[API Gateway] --> [Notification Lambda Handlers]
+[Notification Lambda Handlers] --> [Notification Rules]
+[Notification Rules] --> [Idempotency Module]
+[Notification Rules] --> [Notification Persistence]
+[JWT / RBAC] --> [inventory_db]
+[Catalog Module] --> [inventory_db]
+[Inventory Persistence] --> [inventory_db]
+[Notification Persistence] --> [notification_db]
+note bottom of [inventory_db]
+  Owned only by Inventory Management Service
+end note
+note bottom of [notification_db]
+  Owned only by Notification Management Service
+end note
+@enduml

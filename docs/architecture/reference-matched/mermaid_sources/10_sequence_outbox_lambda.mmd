@@ -1,0 +1,15 @@
+sequenceDiagram
+  participant D as Outbox Dispatcher
+  participant IDB as inventory_db
+  participant L as Notification Lambda
+  participant NDB as notification_db
+  D->>IDB: Read pending event
+  D->>L: Async Invoke(eventId, product, threshold state)
+  L->>NDB: Check eventId idempotency
+  alt New event
+    L->>NDB: Create in-app notification
+    L->>NDB: Record processed event key
+  else Duplicate event
+    L->>L: Ignore duplicate
+  end
+  D->>IDB: Mark dispatched after invoke accepted

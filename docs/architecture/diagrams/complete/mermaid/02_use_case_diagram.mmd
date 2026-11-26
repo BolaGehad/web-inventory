@@ -1,0 +1,48 @@
+flowchart LR
+  Staff["Inventory Staff"]
+  Manager["Inventory Manager"]
+  Admin["System Administrator"]
+  subgraph System["Apex Inventory — Application Use Cases"]
+    UC1(["Sign in / Sign out"])
+    UC2(["View and search products"])
+    UC3(["View product details and stock"])
+    UC4(["Record stock-in"])
+    UC5(["Record stock-out"])
+    UC6(["Record stock adjustment"])
+    UC7(["View stock movement history"])
+    UC8(["View in-app notifications"])
+    UC9(["Mark notification as read"])
+    UC10(["Resolve notification"])
+    UC11(["Manage products and categories"])
+    UC12(["Configure minimum-stock threshold"])
+    UC13(["Generate inventory reports"])
+    UC14(["Manage users and roles"])
+    UC15(["Manage notification preferences"])
+  end
+  Staff --- UC1
+  Staff --- UC2
+  Staff --- UC3
+  Staff --- UC4
+  Staff --- UC5
+  Staff --- UC6
+  Staff --- UC7
+  Staff --- UC8
+  Staff --- UC9
+  Staff --- UC10
+  Manager --- UC1
+  Manager --- UC2
+  Manager --- UC3
+  Manager --- UC4
+  Manager --- UC5
+  Manager --- UC6
+  Manager --- UC7
+  Manager --- UC8
+  Manager --- UC9
+  Manager --- UC10
+  Manager --- UC11
+  Manager --- UC12
+  Manager --- UC13
+  Manager --- UC15
+  Admin --- UC1
+  Admin --- UC14
+  Admin --- UC15

@@ -1,0 +1,26 @@
+sequenceDiagram
+  participant Stock as Inventory Stock Service
+  participant DB as inventory_db
+  participant Worker as Outbox Dispatcher
+  participant Invoke as Lambda Invoke API
+  participant Lambda as Notification Lambda
+  participant NDB as notification_db
+  Stock->>DB: Commit product + movement + outbox event atomically
+  Worker->>DB: Poll/claim pending outbox event
+  DB-->>Worker: Event payload + eventId
+  Worker->>Invoke: Async invoke (Event mode)
+  Invoke-->>Worker: Invocation accepted
+  Worker->>DB: Mark event dispatched / record attempt
+  Note over Worker,Invoke: Acceptance does not mean business processing completed
+  Invoke-->>Lambda: Deliver event asynchronously
+  Lambda->>NDB: Check eventId/recipient idempotency
+  alt First delivery
+    NDB-->>Lambda: Not processed
+    Lambda->>Lambda: Evaluate notification rules and recipients
+    Lambda->>NDB: Insert in-app notification + processed event
+    NDB-->>Lambda: Commit
+  else Duplicate delivery
+    NDB-->>Lambda: Already processed
+    Lambda->>Lambda: Acknowledge without duplicate notification
+  end
+  Note over Lambda,NDB: Configure retry and failure destination/DLQ policy for production

@@ -1,0 +1,8 @@
+flowchart LR
+  Browser[Browser / React SPA] -->|HTTPS| Nginx[Nginx Static Hosting and Reverse Proxy]
+  Nginx -->|REST /api/v1| Inventory[Inventory Service - Spring Boot]
+  Nginx -->|HTTPS /api/notifications| Gateway[API Gateway]
+  Gateway -->|Lambda Proxy| Lambda[Notification Lambda]
+  Inventory -->|JDBC| IDB[(inventory_db)]
+  Lambda -->|JDBC| NDB[(notification_db)]
+  Inventory -->|Async Invoke| Lambda

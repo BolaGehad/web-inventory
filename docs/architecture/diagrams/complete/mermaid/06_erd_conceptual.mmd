@@ -1,0 +1,38 @@
+erDiagram
+  USER ||--o{ STOCK_MOVEMENT : performs
+  USER ||--o{ NOTIFICATION : receives
+  CATEGORY ||--o{ PRODUCT : groups
+  PRODUCT ||--o{ STOCK_MOVEMENT : has_history
+  USER ||--o{ NOTIFICATION_PREFERENCE : configures
+  USER {
+    identifier user_id
+    string identity
+  }
+  CATEGORY {
+    identifier category_id
+    string category_name
+  }
+  PRODUCT {
+    identifier product_id
+    string product_name
+    decimal quantity_on_hand
+    decimal minimum_quantity
+  }
+  STOCK_MOVEMENT {
+    identifier movement_id
+    string movement_type
+    decimal quantity_delta
+    datetime occurred_at
+  }
+  NOTIFICATION {
+    identifier notification_id
+    string notification_type
+    string read_state
+    string resolution_state
+    datetime created_at
+  }
+  NOTIFICATION_PREFERENCE {
+    identifier preference_id
+    string preference_key
+    boolean enabled
+  }

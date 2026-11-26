@@ -1,0 +1,23 @@
+sequenceDiagram
+  actor User
+  participant UI as React
+  participant N as Nginx
+  participant G as API Gateway
+  participant L as Notification Lambda
+  participant DB as notification_db
+  User->>UI: Open notification center
+  UI->>N: GET /api/notifications
+  N->>G: Proxy request
+  G->>L: Invoke notification API
+  L->>DB: Query current user's notifications
+  DB-->>L: Notification list and unread count
+  L-->>UI: Return notifications
+  User->>UI: Mark alert as read
+  UI->>G: PATCH /api/notifications/{id}/read
+  G->>L: Invoke handler
+  L->>DB: Set is_read=true
+  Note over L,DB: Read does not mean resolved
+  User->>UI: Resolve after stock recovery
+  UI->>G: PATCH /api/notifications/{id}/resolve
+  G->>L: Invoke handler
+  L->>DB: Set status=RESOLVED

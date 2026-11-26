@@ -1,0 +1,34 @@
+@startuml
+title Asynchronous Low-Stock Event — Timing Diagram
+robust "Inventory DB" as DB
+concise "Outbox Dispatcher" as Worker
+concise "Lambda Invoke API" as Invoke
+concise "Notification Lambda" as Lambda
+robust "Notification DB" as NDB
+@0
+DB is Idle
+Worker is Idle
+Invoke is Idle
+Lambda is Idle
+NDB is Idle
+@1
+DB is TransactionCommitted
+@2
+Worker is Polling
+@3
+Worker is EventClaimed
+@4
+Invoke is Accepted
+@5
+Worker is DispatchRecorded
+@6
+Lambda is EventReceived
+@7
+NDB is IdempotencyChecked
+@8
+Lambda is RuleEvaluated
+@9
+NDB is NotificationCommitted
+@10
+Lambda is Complete
+@enduml

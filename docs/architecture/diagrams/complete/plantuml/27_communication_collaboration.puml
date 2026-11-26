@@ -1,0 +1,20 @@
+@startuml
+title Stock Operation — Communication / Collaboration Diagram
+left to right direction
+object "1: React UI" as UI
+object "2: Nginx" as Proxy
+object "3: StockController" as Controller
+object "4: StockService" as Service
+object "5: ProductRepository" as ProductRepo
+object "6: MovementRepository" as MovementRepo
+object "7: OutboxRepository" as OutboxRepo
+UI --> Proxy : 1. POST stock movement
+Proxy --> Controller : 2. forward /api/v1
+Controller --> Service : 3. execute(command)
+Service --> ProductRepo : 4. lock and update product
+Service --> MovementRepo : 5. insert movement
+Service --> OutboxRepo : 6. insert event if threshold crossed
+Service --> Controller : 7. transaction committed
+Controller --> Proxy : 8. HTTP response
+Proxy --> UI : 9. render result
+@enduml

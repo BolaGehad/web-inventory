@@ -1,0 +1,15 @@
+sequenceDiagram
+  actor Manager
+  participant UI as React
+  participant N as Nginx
+  participant I as Inventory Service
+  participant DB as inventory_db
+  Manager->>UI: Open inventory report
+  UI->>N: GET /api/v1/reports/inventory
+  N->>I: Forward request + JWT
+  I->>I: Validate role and filter parameters
+  I->>DB: Query paginated/aggregated inventory data
+  DB-->>I: Report rows and totals
+  I->>I: Build report response
+  I-->>UI: Report data
+  UI-->>Manager: Render charts and tables

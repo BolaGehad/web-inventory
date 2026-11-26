@@ -1,0 +1,23 @@
+flowchart TD
+  A([User opens app]) --> B["Sign in"]
+  B --> C{"Authorized?"}
+  C -- No --> B
+  C -- Yes --> D["Open inventory"]
+  D --> E["Search/select product"]
+  E --> F["Choose stock-in, stock-out, or adjustment"]
+  F --> G["Enter quantity and reason/reference"]
+  G --> H["Submit"]
+  H --> I{"Server validation succeeds?"}
+  I -- No --> G
+  I -- Yes --> J["Updated quantity and movement saved"]
+  J --> K{"Threshold crossed?"}
+  K -- No --> L["Show success"]
+  K -- Yes --> M["Outbox event dispatched asynchronously"]
+  M --> N["Notification created idempotently"]
+  N --> O["Notification appears in in-app center"]
+  O --> P{"User action"}
+  P -- Mark read --> Q["Read state updated"]
+  P -- Resolve --> R["Resolution state updated independently"]
+  L --> S([Finish])
+  Q --> S
+  R --> S

@@ -1,0 +1,22 @@
+flowchart TD
+  A([Start]) --> B["Submit stock operation"]
+  B --> C["Authenticate JWT and authorize role"]
+  C --> D{"Authorized?"}
+  D -- No --> E["Return 401/403"] --> Z([End])
+  D -- Yes --> F["Validate product, quantity and operation"]
+  F --> G{"Valid?"}
+  G -- No --> H["Return validation errors"] --> Z
+  G -- Yes --> I["Begin database transaction"]
+  I --> J["Lock/read product row"]
+  J --> K["Calculate resulting quantity"]
+  K --> L{"Business rules satisfied?"}
+  L -- No --> R["Rollback and return conflict"] --> Z
+  L -- Yes --> M["Update product quantity"]
+  M --> N["Insert stock movement"]
+  N --> O{"Low-stock state transition?"}
+  O -- Yes --> P["Insert outbox event"]
+  O -- No --> Q["Skip event"]
+  P --> S["Commit"]
+  Q --> S
+  S --> T["Return success to UI"]
+  T --> Z

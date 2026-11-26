@@ -1,0 +1,13 @@
+stateDiagram-v2
+  [*] --> UnreadOpen: Notification created
+  UnreadOpen --> ReadOpen: User marks as read
+  ReadOpen --> UnreadOpen: User marks unread (if supported)
+  UnreadOpen --> UnreadResolved: User resolves
+  ReadOpen --> ReadResolved: User resolves
+  UnreadResolved --> ReadResolved: User opens / marks read
+  ReadResolved --> [*]: Archived/retention cleanup
+  note right of ReadOpen
+    Read state and resolution state
+    are separate dimensions.
+    Resolving does not imply reading.
+  end note

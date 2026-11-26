@@ -1,0 +1,46 @@
+@startuml
+title Apex Inventory — UML Use Case Diagram
+left to right direction
+actor "Inventory Staff" as Staff
+actor "Inventory Manager" as Manager
+actor "System Administrator" as Admin
+Manager --|> Staff
+rectangle "Apex Inventory Web Application" {
+  usecase "Sign in / Sign out" as UC1
+  usecase "View / Search Products" as UC2
+  usecase "View Stock Details" as UC3
+  usecase "Record Stock-in" as UC4
+  usecase "Record Stock-out" as UC5
+  usecase "Record Stock Adjustment" as UC6
+  usecase "View Stock Movement History" as UC7
+  usecase "View In-app Notifications" as UC8
+  usecase "Mark Notification as Read" as UC9
+  usecase "Resolve Notification" as UC10
+  usecase "Manage Products and Categories" as UC11
+  usecase "Configure Minimum Stock Threshold" as UC12
+  usecase "Generate Inventory Reports" as UC13
+  usecase "Manage Users and Roles" as UC14
+  usecase "Manage Notification Preferences" as UC15
+}
+Staff --> UC1
+Staff --> UC2
+Staff --> UC3
+Staff --> UC4
+Staff --> UC5
+Staff --> UC6
+Staff --> UC7
+Staff --> UC8
+Staff --> UC9
+Staff --> UC10
+Manager --> UC11
+Manager --> UC12
+Manager --> UC13
+Manager --> UC15
+Admin --> UC14
+Admin --> UC15
+note bottom
+  Business owners, developers and security officers are stakeholders,
+  not interactive application actors. Authentication is implemented
+  inside the Inventory Management Service.
+end note
+@enduml

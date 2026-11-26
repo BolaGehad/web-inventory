@@ -1,0 +1,19 @@
+flowchart TD
+  Inventory["Inventory Outbox Dispatcher"]
+  Invoke["AWS Lambda Invoke API"]
+  Handler(("6.1 Receive event"))
+  Validate(("6.2 Validate event schema"))
+  Idempotency(("6.3 Check idempotency"))
+  Rules(("6.4 Evaluate notification rules"))
+  Recipients(("6.5 Determine recipients"))
+  Persist(("6.6 Persist in-app notifications"))
+  Ack(("6.7 Acknowledge successful processing"))
+  Failure["Retry / configured failure destination"]
+  NDB[("notification_db:<br/>processed_events + notifications")]
+  Inventory -->|"Async invoke with eventId"| Invoke --> Handler
+  Handler --> Validate --> Idempotency
+  Idempotency -->|"Already processed"| Ack
+  Idempotency -->|"New event"| Rules --> Recipients --> Persist
+  Persist --> NDB --> Ack
+  Validate -->|"Invalid payload"| Failure
+  Persist -->|"Transient DB/runtime failure"| Failure

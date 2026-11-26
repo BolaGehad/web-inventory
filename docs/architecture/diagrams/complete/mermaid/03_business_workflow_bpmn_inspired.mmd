@@ -1,0 +1,24 @@
+flowchart TD
+  Start((Start)) --> Login["User signs in"]
+  Login --> Auth{"Credentials valid<br/>and account active?"}
+  Auth -- No --> Deny["Show authentication error"] --> End((End))
+  Auth -- Yes --> Search["Find product / select stock operation"]
+  Search --> Type{"Operation type?"}
+  Type -- Stock-in --> In["Enter quantity and reference"]
+  Type -- Stock-out --> Out["Enter quantity and reason"]
+  Type -- Adjustment --> Adj["Enter counted quantity and reason"]
+  In --> Validate["Validate role, product, quantity and business rules"]
+  Out --> Validate
+  Adj --> Validate
+  Validate --> Valid{"Validation passed?"}
+  Valid -- No --> Correct["Return validation errors"] --> Search
+  Valid -- Yes --> Tx["Database transaction:<br/>update product quantity + insert stock movement"]
+  Tx --> Threshold{"Meaningful minimum-stock<br/>state transition?"}
+  Threshold -- No --> Commit["Commit inventory transaction"]
+  Threshold -- Yes --> Outbox["Insert outbox event in same transaction"] --> Commit
+  Commit --> Result["Return operation result to React"]
+  Outbox -.-> Dispatch["Outbox dispatcher invokes Lambda asynchronously"]
+  Dispatch -.-> Process["Lambda validates event and applies idempotency"]
+  Process -.-> Notify["Create in-app notification in notification_db"]
+  Notify -.-> Center["User sees notification in notification center"]
+  Result --> End

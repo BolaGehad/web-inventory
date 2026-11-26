@@ -1,0 +1,19 @@
+@startuml
+title Low-fidelity UI Wireframe — Inventory List
+salt
+{
+  {+
+    {^ "Apex Inventory" | "Dashboard" | "Inventory" | "Reports" | "Notifications" }
+    { "Inventory" }
+    { "Search SKU or product name" | "Search" | "Category" | "Status" | "Filter" }
+    {#
+      { "SKU" | "Product" | "Category" | "Quantity" | "Min. Qty" | "Status" | "Action" }
+      { "SKU-1001" | "Printer Paper" | "Consumables" | "4" | "10" | "Low" | "Details" }
+      { "SKU-1002" | "Ink Cartridge" | "Consumables" | "0" | "5" | "Out" | "Details" }
+      { "SKU-1003" | "Laptop Stand" | "Accessories" | "42" | "8" | "Healthy" | "Details" }
+    }
+    [ + Add Product ] [ Record Stock Movement ]
+    { "Showing 1–10 of 120" | "< Previous" | "Next >" }
+  }
+}
+@enduml

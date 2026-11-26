@@ -1,0 +1,14 @@
+classDiagram
+  class User { UUID id; String fullName; String email; String passwordHash; Role role; Boolean active }
+  class Category { UUID id; String name; String description }
+  class Product { UUID id; UUID categoryId; String sku; String name; int currentQuantity; int minimumStockLevel }
+  class StockMovement { UUID id; UUID productId; UUID performedBy; MovementType type; int quantity; int quantityBefore; int quantityAfter; String reason }
+  class OutboxEvent { UUID id; String eventType; UUID aggregateId; JSON payload; OutboxStatus status; int retryCount }
+  class Notification { UUID id; UUID recipientId; UUID productId; UUID eventId; NotificationType type; Boolean isRead; NotificationStatus status }
+  class NotificationPreference { UUID id; UUID userId; Boolean lowStockEnabled; Boolean outOfStockEnabled }
+  User "1" --> "0..*" StockMovement
+  Category "1" --> "0..*" Product
+  Product "1" --> "0..*" StockMovement
+  User "1" --> "0..*" Notification
+  Product "1" --> "0..*" Notification
+  OutboxEvent "1" --> "0..*" Notification

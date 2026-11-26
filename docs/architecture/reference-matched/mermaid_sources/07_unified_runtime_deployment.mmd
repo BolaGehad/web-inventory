@@ -1,0 +1,18 @@
+flowchart TB
+  Internet((Internet / HTTPS))
+  subgraph K8s["Kubernetes Cluster"]
+    Nginx["Nginx Deployment<br/>React SPA + reverse proxy"]
+    Inventory["Inventory Management Deployment<br/>Spring Boot + Authentication + Outbox"]
+    Nginx -->|"Cluster service HTTP"| Inventory
+  end
+  subgraph AWS["AWS Managed Runtime"]
+    APIGW["API Gateway"]
+    Lambda["Notification Management Lambda"]
+    PG[("PostgreSQL Server<br/>inventory_db | notification_db")]
+    APIGW --> Lambda
+  end
+  Internet --> Nginx
+  Nginx -->|"HTTPS proxy"| APIGW
+  Inventory -->|"JDBC inventory_db"| PG
+  Lambda -->|"JDBC notification_db"| PG
+  Inventory -->|"Async Lambda Invoke"| Lambda

@@ -1,0 +1,26 @@
+flowchart TB
+  subgraph Frontend["React Frontend"]
+    Pages[Pages and Routes] --> Components[Reusable Components]
+    Pages --> Api[API Clients]
+    Api --> AuthState[Auth State and Route Guards]
+  end
+  subgraph Inventory["Inventory Management Service - Spring Boot"]
+    Controllers[REST Controllers]
+    Security[Spring Security and JWT]
+    App[Application Services]
+    Domain[Product, Category, Stock and Movement Domain]
+    Repos[Repositories]
+    Outbox[Transactional Outbox and Dispatcher]
+    Controllers --> App --> Domain
+    Security --> Controllers
+    App --> Repos
+    App --> Outbox
+  end
+  subgraph Notification["Notification Management - AWS Lambda"]
+    EventHandler[Inventory Event Handler]
+    Rules[Notification Rules and Idempotency]
+    ApiHandlers[Notification API Handlers]
+    Repo[Notification Repository]
+    EventHandler --> Rules --> Repo
+    ApiHandlers --> Rules
+  end

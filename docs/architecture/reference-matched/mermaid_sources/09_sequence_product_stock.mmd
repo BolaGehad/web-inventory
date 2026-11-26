@@ -1,0 +1,18 @@
+sequenceDiagram
+  actor User
+  participant UI as React
+  participant N as Nginx
+  participant I as Inventory Service
+  participant DB as inventory_db
+  User->>UI: Submit stock-in/out/adjustment
+  UI->>N: POST /api/v1/stock/operations
+  N->>I: Forward request + JWT
+  I->>I: Validate JWT, role and request
+  I->>DB: Begin transaction and lock product
+  I->>DB: Validate resulting quantity >= 0
+  I->>DB: Update product and insert movement
+  opt Threshold transition
+    I->>DB: Insert outbox event in same transaction
+  end
+  I->>DB: Commit
+  I-->>UI: Operation result

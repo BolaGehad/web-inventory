@@ -1,0 +1,40 @@
+@startuml
+title Apex Inventory — Runtime Component & Connector (C&C)
+left to right direction
+actor "Staff / Manager / Admin" as User
+component "Existing React SPA" as React
+component "Nginx" as Nginx
+component "Inventory REST API
+Spring Boot" as InvAPI
+component "Auth + JWT/RBAC" as Auth
+component "Catalog Module" as Catalog
+component "Stock Module" as Stock
+component "Reporting Module" as Reports
+component "Outbox Dispatcher" as Dispatcher
+component "API Gateway" as Gateway
+component "Notification Lambda" as Lambda
+database "inventory_db" as IDB
+database "notification_db" as NDB
+User --> React : HTTPS
+React --> Nginx : HTTP(S)
+Nginx --> InvAPI : /api/v1/*
+Nginx --> Gateway : /api/notifications/*
+InvAPI --> Auth
+InvAPI --> Catalog
+InvAPI --> Stock
+InvAPI --> Reports
+Auth --> IDB
+Catalog --> IDB
+Stock --> IDB
+Reports --> IDB
+Stock --> Dispatcher : outbox row
+Dispatcher --> Lambda : async Invoke API
+Gateway --> Lambda : synchronous REST integration
+Lambda --> NDB
+note bottom of IDB
+  Separate database; owned by Inventory service
+end note
+note bottom of NDB
+  Separate database; owned by Notification service
+end note
+@enduml

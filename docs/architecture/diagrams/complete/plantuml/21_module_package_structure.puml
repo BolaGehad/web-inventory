@@ -1,0 +1,47 @@
+@startuml
+title Apex Inventory — Module / Package Structure
+skinparam packageStyle rectangle
+package "inventory-management-service (Spring Boot)" {
+  package "presentation" {
+    package "auth.controller"
+    package "product.controller"
+    package "stock.controller"
+    package "report.controller"
+  }
+  package "application" {
+    package "auth.service"
+    package "catalog.service"
+    package "stock.service"
+    package "report.service"
+    package "outbox.dispatcher"
+  }
+  package "domain" {
+    package "user"
+    package "catalog"
+    package "inventory"
+    package "stockmovement"
+    package "event"
+  }
+  package "infrastructure" {
+    package "persistence.jpa"
+    package "security.jwt"
+    package "lambda.invoker"
+    package "configuration"
+  }
+}
+package "notification-management-lambda" {
+  package "api.handlers"
+  package "application.rules"
+  package "application.idempotency"
+  package "domain.notification"
+  package "infrastructure.persistence"
+}
+presentation ..> application
+application ..> domain
+application ..> infrastructure
+"infrastructure.persistence.jpa" ..> domain
+"outbox.dispatcher" ..> "lambda.invoker"
+"api.handlers" ..> "application.rules"
+"application.rules" ..> "domain.notification"
+"infrastructure.persistence" ..> "domain.notification"
+@enduml

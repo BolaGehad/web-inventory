@@ -1,0 +1,33 @@
+flowchart LR
+  User["External Entity: Staff / Manager / Admin"]
+  Web["React UI + Nginx"]
+  P1(("1.0 Authenticate & Authorize"))
+  P2(("2.0 Manage Catalog"))
+  P3(("3.0 Process Stock Operations"))
+  P4(("4.0 Generate Reports"))
+  P5(("5.0 Dispatch Inventory Events"))
+  P6(("6.0 Manage In-app Notifications"))
+  D1[("D1 inventory_db")]
+  D2[("D2 notification_db")]
+  GW["API Gateway"]
+  Lambda["Notification Lambda"]
+  User -->|"credentials / commands / queries"| Web
+  Web -->|"REST /api/v1"| P1
+  Web -->|"catalog requests"| P2
+  Web -->|"stock commands"| P3
+  Web -->|"report requests"| P4
+  P1 <-->|"users, roles"| D1
+  P2 <-->|"products, categories"| D1
+  P3 <-->|"products, movements, outbox"| D1
+  P4 -->|"read-only query"| D1
+  P3 -->|"committed event available"| P5
+  P5 -->|"async Lambda Invoke"| Lambda
+  Web -->|"REST /api/notifications"| GW
+  GW -->|"invoke"| P6
+  P6 <-->|"notifications, preferences"| D2
+  P6 -->|"notification response"| GW
+  GW --> Web
+  P1 -->|"auth response"| Web
+  P2 -->|"catalog response"| Web
+  P3 -->|"stock result"| Web
+  P4 -->|"report data"| Web

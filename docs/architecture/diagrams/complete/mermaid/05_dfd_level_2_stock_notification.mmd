@@ -1,0 +1,28 @@
+flowchart TD
+  Actor["Staff / Manager"]
+  API["Inventory REST Controller"]
+  Auth["JWT + RBAC authorization"]
+  Service["Stock Application Service"]
+  Product[("inventory_db: products")]
+  Movement[("inventory_db: stock_movements")]
+  Outbox[("inventory_db: outbox_events")]
+  Worker["Outbox Dispatcher"]
+  Invoke["AWS Lambda Invoke API<br/>(local: SAM adapter endpoint)"]
+  Handler["Notification Lambda Handler"]
+  Idem[("notification_db: processed_events")]
+  Rules["Notification Rules"]
+  Notifications[("notification_db: notifications")]
+  Actor -->|"stock command"| API --> Auth
+  Auth -->|"authorized command"| Service
+  Service -->|"lock/read + update quantity"| Product
+  Service -->|"insert movement"| Movement
+  Service -->|"insert only on threshold transition"| Outbox
+  Product -->|"same transaction"| Commit["Commit transaction"]
+  Movement --> Commit
+  Outbox --> Commit
+  Commit -->|"response; notification is independent"| API
+  Outbox --> Worker
+  Worker -->|"async invoke with eventId"| Invoke --> Handler
+  Handler -->|"check eventId + recipient idempotency"| Idem
+  Idem -->|"new event"| Rules --> Notifications
+  Idem -->|"duplicate"| Ignore["Acknowledge duplicate safely"]

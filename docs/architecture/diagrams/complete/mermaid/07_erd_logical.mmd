@@ -1,0 +1,87 @@
+erDiagram
+  USERS ||--o{ STOCK_MOVEMENTS : performs
+  CATEGORIES ||--o{ PRODUCTS : contains
+  PRODUCTS ||--o{ STOCK_MOVEMENTS : records
+  USERS ||--o{ NOTIFICATIONS : receives
+  USERS ||--o{ NOTIFICATION_PREFERENCES : owns
+  USERS {
+    uuid id PK
+    varchar username UK
+    varchar password_hash
+    varchar display_name
+    boolean enabled
+    datetime created_at
+  }
+  ROLES ||--o{ USER_ROLES : assigned
+  USERS ||--o{ USER_ROLES : has
+  ROLES {
+    uuid id PK
+    varchar name UK
+  }
+  USER_ROLES {
+    uuid user_id PK,FK
+    uuid role_id PK,FK
+  }
+  CATEGORIES {
+    uuid id PK
+    varchar name UK
+    text description
+    datetime created_at
+  }
+  PRODUCTS {
+    uuid id PK
+    uuid category_id FK
+    varchar sku UK
+    varchar name
+    text description
+    decimal quantity_on_hand
+    decimal minimum_quantity
+    boolean active
+    datetime updated_at
+  }
+  STOCK_MOVEMENTS {
+    uuid id PK
+    uuid product_id FK
+    uuid performed_by_user_id FK
+    varchar movement_type
+    decimal quantity_delta
+    decimal quantity_after
+    varchar reference
+    text reason
+    datetime occurred_at
+  }
+  OUTBOX_EVENTS {
+    uuid id PK
+    varchar event_type
+    json payload
+    varchar status
+    int attempt_count
+    datetime created_at
+    datetime dispatched_at
+  }
+  NOTIFICATIONS {
+    uuid id PK
+    uuid recipient_user_id
+    varchar event_id UK
+    varchar notification_type
+    varchar title
+    text message
+    json payload
+    boolean is_read
+    boolean is_resolved
+    datetime created_at
+    datetime read_at
+    datetime resolved_at
+  }
+  PROCESSED_EVENTS {
+    uuid id PK
+    varchar event_id UK
+    uuid recipient_user_id
+    datetime processed_at
+  }
+  NOTIFICATION_PREFERENCES {
+    uuid id PK
+    uuid user_id
+    varchar preference_key
+    boolean enabled
+  }

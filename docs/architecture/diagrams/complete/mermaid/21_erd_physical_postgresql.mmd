@@ -1,0 +1,94 @@
+erDiagram
+  USERS {
+    uuid id PK
+    varchar_80 username UK
+    varchar_255 password_hash
+    varchar_120 display_name
+    boolean enabled
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  ROLES {
+    uuid id PK
+    varchar_60 name UK
+  }
+  USER_ROLES {
+    uuid user_id PK,FK
+    uuid role_id PK,FK
+  }
+  CATEGORIES {
+    uuid id PK
+    varchar_120 name UK
+    text description
+    timestamptz created_at
+  }
+  PRODUCTS {
+    uuid id PK
+    uuid category_id FK
+    varchar_80 sku UK
+    varchar_180 name
+    text description
+    numeric_14_3 quantity_on_hand
+    numeric_14_3 minimum_quantity
+    boolean active
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  STOCK_MOVEMENTS {
+    uuid id PK
+    uuid product_id FK
+    uuid performed_by_user_id FK
+    varchar_24 movement_type
+    numeric_14_3 quantity_delta
+    numeric_14_3 quantity_after
+    varchar_120 reference
+    text reason
+    timestamptz occurred_at
+  }
+  OUTBOX_EVENTS {
+    uuid id PK
+    varchar_80 event_type
+    jsonb payload
+    varchar_20 status
+    integer attempt_count
+    timestamptz created_at
+    timestamptz next_attempt_at
+    timestamptz dispatched_at
+    text last_error
+  }
+  NOTIFICATIONS {
+    uuid id PK
+    uuid recipient_user_id
+    varchar_80 event_id UK
+    varchar_60 notification_type
+    varchar_180 title
+    text message
+    jsonb payload
+    boolean is_read
+    boolean is_resolved
+    timestamptz created_at
+    timestamptz read_at
+    timestamptz resolved_at
+  }
+  PROCESSED_EVENTS {
+    uuid id PK
+    varchar_80 event_id
+    uuid recipient_user_id
+    timestamptz processed_at
+  }
+  NOTIFICATION_PREFERENCES {
+    uuid id PK
+    uuid user_id
+    varchar_80 preference_key
+    boolean enabled
+    timestamptz updated_at
+  }
+  USERS ||--o{ USER_ROLES : assigned
+  ROLES ||--o{ USER_ROLES : contains
+  CATEGORIES ||--o{ PRODUCTS : categorizes
+  PRODUCTS ||--o{ STOCK_MOVEMENTS : history
+  USERS ||--o{ STOCK_MOVEMENTS : performs
+  %% Logical cross-database references only; deliberately no FK:
+  %% NOTIFICATIONS.recipient_user_id -> inventory_db.USERS.id
+  %% NOTIFICATION_PREFERENCES.user_id -> inventory_db.USERS.id
+  %% PROCESSED_EVENTS is unique on (event_id, recipient_user_id)

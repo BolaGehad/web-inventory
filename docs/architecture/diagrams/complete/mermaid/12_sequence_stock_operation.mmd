@@ -1,0 +1,25 @@
+sequenceDiagram
+  actor Staff
+  participant React
+  participant Nginx
+  participant API as Inventory API
+  participant Stock as Stock Application Service
+  participant DB as inventory_db
+  Staff->>React: Submit stock-in/out/adjustment
+  React->>Nginx: POST /api/v1/stock-movements
+  Nginx->>API: Forward request + JWT
+  API->>API: Authenticate and authorize
+  API->>Stock: Execute stock command
+  Stock->>DB: Begin transaction; lock product
+  Stock->>Stock: Validate and calculate new quantity
+  Stock->>DB: Update product quantity
+  Stock->>DB: Insert stock movement
+  opt Minimum-stock state transition
+    Stock->>DB: Insert outbox event
+  end
+  Stock->>DB: Commit transaction
+  DB-->>Stock: Commit confirmed
+  Stock-->>API: Operation result
+  API-->>Nginx: 201 Created
+  Nginx-->>React: Response
+  React-->>Staff: Display updated stock

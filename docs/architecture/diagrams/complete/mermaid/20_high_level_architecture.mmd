@@ -1,0 +1,28 @@
+flowchart TB
+  subgraph Client["Client Tier"]
+    Browser["Browser"]
+    React["Existing React SPA"]
+  end
+  subgraph Edge["Edge / Routing Tier"]
+    Nginx["Nginx<br/>Static SPA + Reverse Proxy"]
+    Gateway["API Gateway<br/>Notification endpoints"]
+  end
+  subgraph K8s["Kubernetes Workload"]
+    Inventory["Inventory Management Service<br/>Spring Boot"]
+    Dispatcher["Outbox Dispatcher"]
+  end
+  subgraph Serverless["Serverless Workload"]
+    Lambda["Notification Management Lambda"]
+  end
+  subgraph Data["Data Tier — same PostgreSQL server, separate databases"]
+    IDB[("inventory_db")]
+    NDB[("notification_db")]
+  end
+  Browser --> React --> Nginx
+  Nginx -->|"/api/v1/*"| Inventory
+  Nginx -->|"/api/notifications/*"| Gateway --> Lambda
+  Inventory --> IDB
+  Dispatcher --> IDB
+  Inventory --> Dispatcher
+  Dispatcher -->|"Async Invoke API"| Lambda
+  Lambda --> NDB

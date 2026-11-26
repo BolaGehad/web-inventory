@@ -1,0 +1,56 @@
+@startuml
+title Apex Inventory — Unified C&C + Deployment Structure
+skinparam componentStyle rectangle
+node "User Device" {
+  artifact "Browser" as Browser
+  component "Existing React SPA" as React
+}
+node "Edge Host / Ingress Environment" {
+  component "Nginx
+Static hosting + reverse proxy" as Nginx
+}
+node "Kubernetes Cluster
+(provider undecided)" {
+  node "Inventory Namespace" {
+    component "Inventory Management Service
+Spring Boot Deployment/Pods" as Inventory
+    component "Outbox Dispatcher
+worker process" as Dispatcher
+  }
+}
+cloud "AWS Managed Services" {
+  component "API Gateway" as Gateway
+  component "Notification Management Lambda" as Lambda
+  component "Lambda async delivery / retry facility" as Async
+}
+node "PostgreSQL Server
+(shared infrastructure host)" {
+  database "inventory_db
+(Inventory-owned)" as IDB
+  database "notification_db
+(Notification-owned)" as NDB
+}
+Browser --> React
+React --> Nginx
+Nginx --> Inventory : /api/v1/*
+Nginx --> Gateway : /api/notifications/*
+Inventory --> IDB : SQL / inventory credentials
+Dispatcher --> IDB : claim outbox rows
+Inventory --> Dispatcher : same service deployment / worker
+Dispatcher --> Async : async Invoke
+Async --> Lambda
+Gateway --> Lambda : synchronous REST invocation
+Lambda --> NDB : SQL / notification credentials
+note bottom of IDB
+  Separate database, not a schema.
+  Inventory credentials cannot access notification_db.
+end note
+note bottom of NDB
+  Separate database, not a schema.
+  Lambda credentials cannot access inventory_db.
+end note
+note bottom
+  Provider, HA topology, exact host placement and production
+  Kubernetes distribution remain undecided; no EKS/K3s assumption.
+end note
+@enduml

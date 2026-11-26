@@ -1,0 +1,25 @@
+@startuml
+title Low-fidelity UI Wireframe — Dashboard
+salt
+{
+  {+
+    {^ "Apex Inventory" | "Dashboard" | "Inventory" | "Reports" | "Notifications (3)" | "Profile" }
+    {#
+      { "Total Products" | "Low Stock" | "Out of Stock" | "Movements Today" }
+      { "1,240" | "18" | "4" | "56" }
+    }
+    { "Low Stock Overview" }
+    {#
+      { "SKU" | "Product" | "Available" | "Minimum" | "Status" }
+      { "SKU-1001" | "Printer Paper" | "4" | "10" | "Low" }
+      { "SKU-1002" | "Ink Cartridge" | "0" | "5" | "Out" }
+    }
+    { "Recent Stock Movements" }
+    {#
+      { "Time" | "Product" | "Type" | "Quantity" | "User" }
+      { "09:40" | "Printer Paper" | "Stock-out" | "-3" | "Operator" }
+    }
+    [ View Inventory ] [ View Reports ]
+  }
+}
+@enduml

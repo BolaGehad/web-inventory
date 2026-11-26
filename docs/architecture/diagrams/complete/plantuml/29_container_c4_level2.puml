@@ -1,0 +1,33 @@
+@startuml
+title Apex Inventory — Container Diagram (C4 Level 2 View)
+left to right direction
+skinparam componentStyle rectangle
+actor "Inventory Staff" as staff
+actor "Inventory Manager" as manager
+actor "System Administrator" as admin
+rectangle "Apex Inventory System Boundary" {
+  component "Existing React SPA\n[React]" as react
+  component "Nginx\n[Static hosting + reverse proxy]" as nginx
+  component "Inventory Management Service\n[Java / Spring Boot on Kubernetes]" as inv
+  database "inventory_db\n[PostgreSQL]" as idb
+  component "Notification API\n[Amazon API Gateway]" as gateway
+  component "Notification Management Service\n[AWS Lambda]" as lambda
+  database "notification_db\n[PostgreSQL]" as ndb
+}
+staff --> react : Uses over HTTPS
+manager --> react : Uses over HTTPS
+admin --> react : Uses over HTTPS
+react --> nginx : Web/API requests
+nginx --> inv : /api/v1/*
+nginx --> gateway : /api/notifications/*
+inv --> idb : SQL; inventory credentials
+inv --> lambda : Async Lambda Invoke API
+gateway --> lambda : Synchronous REST integration
+lambda --> ndb : SQL; notification credentials
+note bottom of idb
+  Separate database owned only by Inventory service.
+end note
+note bottom of ndb
+  Separate database owned only by Notification service.
+end note
+@enduml

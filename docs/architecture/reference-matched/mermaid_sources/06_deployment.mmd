@@ -1,0 +1,20 @@
+flowchart TB
+  subgraph Client["User Device"]
+    Browser[Desktop / Tablet / Mobile Browser]
+  end
+  subgraph K8s["Kubernetes Cluster"]
+    Nginx[Nginx Pod - React SPA]
+    Inv[Inventory Service Pods - Spring Boot]
+    Browser -->|HTTPS| Nginx
+    Nginx -->|ClusterIP| Inv
+  end
+  subgraph AWS["AWS Managed Services"]
+    APIGW[API Gateway]
+    Lambda[Notification Lambda]
+    RDS[(PostgreSQL Server)]
+    Inv -->|Async Invoke| Lambda
+    Nginx -->|HTTPS| APIGW
+    APIGW --> Lambda
+    Inv -->|inventory_db| RDS
+    Lambda -->|notification_db| RDS
+  end

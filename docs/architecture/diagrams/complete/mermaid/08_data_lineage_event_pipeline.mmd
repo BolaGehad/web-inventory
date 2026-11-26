@@ -1,0 +1,22 @@
+flowchart LR
+  UI["React stock operation form"]
+  API["Inventory REST API"]
+  Tx["Spring Boot stock transaction"]
+  Product[("inventory_db.products")]
+  Movement[("inventory_db.stock_movements")]
+  Outbox[("inventory_db.outbox_events")]
+  Dispatcher["Outbox dispatcher"]
+  Lambda["Notification Lambda"]
+  Dedup[("notification_db.processed_events")]
+  Rule["Notification rule evaluation"]
+  Inbox[("notification_db.notifications")]
+  UI -->|"command"| API --> Tx
+  Tx --> Product
+  Tx --> Movement
+  Tx -->|"threshold transition event"| Outbox
+  Outbox -->|"pending event"| Dispatcher
+  Dispatcher -->|"async invoke; eventId"| Lambda
+  Lambda --> Dedup
+  Dedup --> Rule --> Inbox
+  Inbox -->|"read / resolve API"| API2["API Gateway + Notification API"]
+  UI <-->|"notification query / state update"| API2

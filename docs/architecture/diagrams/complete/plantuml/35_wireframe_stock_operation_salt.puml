@@ -1,0 +1,18 @@
+@startuml
+title Low-fidelity UI Wireframe — Record Stock Movement
+salt
+{
+  {+
+    {^ "Apex Inventory" | "Dashboard" | "Inventory" | "Stock Movements" | "Notifications" }
+    { "Record Stock Movement" }
+    { "Product SKU / Name" | "SKU-1001 — Printer Paper" }
+    { "Operation" | (X) Stock-in | ( ) Stock-out | ( ) Adjustment }
+    { "Quantity" | "________________" }
+    { "Reason / Reference" | "____________________________" }
+    { "Current quantity" | "4" }
+    { "Expected quantity after operation" | "Calculated by server" }
+    { "Validation / business rule feedback appears here" }
+    [ Cancel ] [ Submit Movement ]
+  }
+}
+@enduml

@@ -1,0 +1,39 @@
+@startuml
+title Apex Inventory — Integration / API Architecture
+left to right direction
+actor "React SPA" as UI
+component "Nginx" as Nginx
+component "Inventory API
+Spring Boot" as Inv
+component "API Gateway" as Gateway
+component "Notification Lambda" as Notify
+component "Outbox Dispatcher" as Worker
+component "Lambda Invoke API" as Invoke
+database "inventory_db" as IDB
+database "notification_db" as NDB
+UI --> Nginx : HTTPS
+Nginx --> Inv : /api/v1/auth/*
+/api/v1/products/*
+/api/v1/categories/*
+/api/v1/stock-movements/*
+/api/v1/reports/*
+Nginx --> Gateway : /api/notifications/*
+Gateway --> Notify : REST handlers
+list / unread-count / read / resolve
+Inv --> IDB : SQL
+Worker --> IDB : poll/claim outbox
+Worker --> Invoke : Async Invoke (Event)
+Invoke --> Notify : event payload + eventId
+Notify --> NDB : SQL
+note right of Notify
+  Validate the caller JWT and derive recipient identity
+  from trusted claims; never trust a client-supplied
+  recipient user ID. Use a compatible API Gateway JWT
+  authorizer or verify the signature in the Lambda handler.
+end note
+note bottom
+  Exact endpoint names are proposed contract paths; align them with
+  existing frontend API calls before implementation. Use a versioned
+  OpenAPI contract and a shared error/DTO convention.
+end note
+@enduml

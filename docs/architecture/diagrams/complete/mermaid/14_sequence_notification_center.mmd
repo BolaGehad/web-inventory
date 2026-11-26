@@ -1,0 +1,35 @@
+sequenceDiagram
+  actor User
+  participant React
+  participant Nginx
+  participant Gateway as API Gateway
+  participant Lambda as Notification Lambda
+  participant DB as notification_db
+  User->>React: Open notification center
+  React->>Nginx: GET /api/notifications
+  Nginx->>Gateway: Forward notification request
+  Gateway->>Lambda: Invoke list handler
+  Lambda->>DB: Query recipient notifications + unread count
+  DB-->>Lambda: Notification page
+  Lambda-->>Gateway: Response
+  Gateway-->>Nginx: JSON
+  Nginx-->>React: JSON
+  React-->>User: Render notification center
+  opt Mark as read
+    User->>React: Mark notification read
+    React->>Nginx: PATCH /api/notifications/{id}/read
+    Nginx->>Gateway: Forward
+    Gateway->>Lambda: Invoke read handler
+    Lambda->>DB: Set is_read=true and read_at
+    DB-->>Lambda: Updated
+    Lambda-->>React: Updated notification
+  end
+  opt Resolve notification (separate action)
+    User->>React: Resolve notification
+    React->>Nginx: PATCH /api/notifications/{id}/resolve
+    Nginx->>Gateway: Forward
+    Gateway->>Lambda: Invoke resolve handler
+    Lambda->>DB: Set is_resolved=true and resolved_at
+    DB-->>Lambda: Updated
+    Lambda-->>React: Updated notification
+  end

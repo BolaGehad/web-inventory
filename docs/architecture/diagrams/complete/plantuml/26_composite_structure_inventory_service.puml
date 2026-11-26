@@ -1,0 +1,29 @@
+@startuml
+title Inventory Management Service — Composite Structure
+skinparam componentStyle rectangle
+component "Inventory Management Service" {
+  [REST Controllers] as Controllers
+  [JWT Security Filter] as Security
+  [Application Services] as App
+  [Domain Model] as Domain
+  [JPA Repositories] as Repo
+  [Outbox Dispatcher] as Outbox
+  [Lambda Invoker Port] as InvokerPort
+  Controllers --> Security
+  Security --> App
+  App --> Domain
+  App --> Repo
+  App --> Outbox
+  Outbox --> InvokerPort
+}
+database "inventory_db" as DB
+cloud "Lambda Invoke API
+(or local SAM adapter)" as LambdaEndpoint
+Repo --> DB
+InvokerPort --> LambdaEndpoint
+note right of App
+  Authentication/user management,
+  catalog, stock, and reporting
+  remain within this service.
+end note
+@enduml

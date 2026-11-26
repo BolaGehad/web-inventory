@@ -1,0 +1,15 @@
+sequenceDiagram
+  actor Manager
+  participant UI as React
+  participant N as Nginx
+  participant I as Inventory Service
+  participant DB as inventory_db
+  Manager->>UI: Create or update product/category
+  UI->>N: POST/PUT /api/v1/products or /categories
+  N->>I: Forward request + JWT
+  I->>I: Validate token and permission
+  I->>I: Validate required fields and SKU uniqueness
+  I->>DB: Persist entity
+  DB-->>I: Saved record
+  I-->>UI: 201/200 response
+  UI-->>Manager: Refresh list and show confirmation

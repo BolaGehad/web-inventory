@@ -1,0 +1,17 @@
+flowchart TB
+  UI[React UI] --> Client[Frontend API Client]
+  Client --> Nginx[Nginx Reverse Proxy]
+  Nginx --> InvAPI[Inventory REST API]
+  Nginx --> APIGW[API Gateway]
+  APIGW --> NotifAPI[Notification API]
+  InvAPI --> Security[JWT and RBAC]
+  Security --> App[Inventory Application Services]
+  App --> Domain[Inventory Domain Rules]
+  Domain --> Repo[Inventory Repositories]
+  Repo --> IDB[(inventory_db)]
+  App --> Outbox[Outbox Dispatcher]
+  Outbox -->|Async invoke| Handler[Notification Event Handler]
+  NotifAPI --> Rules[Notification Rules]
+  Handler --> Rules
+  Rules --> NRepo[Notification Repository]
+  NRepo --> NDB[(notification_db)]

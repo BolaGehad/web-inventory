@@ -1,0 +1,14 @@
+sequenceDiagram
+  actor User
+  participant UI as React
+  participant N as Nginx
+  participant I as Inventory Service (Auth)
+  participant DB as inventory_db
+  User->>UI: Submit email and password
+  UI->>N: POST /api/v1/auth/login
+  N->>I: Forward request
+  I->>DB: Find active user
+  DB-->>I: User and password hash
+  I->>I: Verify password and role
+  I-->>UI: Access JWT and refresh cookie
+  UI-->>User: Open authorized dashboard

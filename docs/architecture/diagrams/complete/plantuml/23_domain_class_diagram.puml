@@ -1,0 +1,81 @@
+@startuml
+title Apex Inventory — Domain Class Diagram
+skinparam classAttributeIconSize 0
+class User {
+  +UUID id
+  +String username
+  -String passwordHash
+  +String displayName
+  +boolean enabled
+}
+class Role {
+  +UUID id
+  +String name
+}
+class Category {
+  +UUID id
+  +String name
+  +String description
+}
+class Product {
+  +UUID id
+  +String sku
+  +String name
+  +BigDecimal quantityOnHand
+  +BigDecimal minimumQuantity
+  +boolean active
+  +changeQuantity(delta)
+  +isBelowMinimum()
+}
+class StockMovement {
+  +UUID id
+  +MovementType type
+  +BigDecimal quantityDelta
+  +BigDecimal quantityAfter
+  +String reason
+  +Instant occurredAt
+}
+class OutboxEvent {
+  +UUID id
+  +String eventType
+  +String payload
+  +OutboxStatus status
+  +int attemptCount
+}
+class Notification {
+  +UUID id
+  +UUID recipientUserId
+  +String eventId
+  +String title
+  +String message
+  +boolean isRead
+  +boolean isResolved
+  +markRead()
+  +resolve()
+}
+class ProcessedEvent {
+  +UUID id
+  +String eventId
+  +UUID recipientUserId
+}
+class NotificationPreference {
+  +UUID id
+  +UUID userId
+  +String key
+  +boolean enabled
+}
+User "*" -- "*" Role : assigned
+Category "1" -- "0..*" Product : categorizes
+Product "1" -- "0..*" StockMovement : movement history
+User "1" -- "0..*" StockMovement : performs
+Product "1" ..> "0..*" OutboxEvent : may emit event
+Notification "0..*" ..> User : recipient by logical user ID
+ProcessedEvent "0..*" ..> Notification : deduplicates creation
+NotificationPreference "*" ..> User : recipient by logical user ID
+note right of Notification
+  Notification classes and tables belong
+  to notification_db / Lambda service.
+  recipientUserId is a logical reference;
+  no cross-database foreign key.
+end note
+@enduml
