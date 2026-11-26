@@ -2,12 +2,12 @@ flowchart LR
   Admin[Administrator] --> Browser
   Manager[Manager] --> Browser
   Employee[Employee] --> Browser
-  Browser[Web Browser] -->|HTTPS| Nginx[Nginx]
+  Browser[Web Browser] -->|HTTPS| CloudFront[CloudFront]
   subgraph Apex["Apex Inventory"]
     UI[React Web Application]
-    Nginx --> UI
-    Nginx -->|/api/v1/*| Inv[Inventory Management Service<br/>Spring Boot + Auth]
-    Nginx -->|/api/notifications/*| APIGW[Amazon API Gateway]
+    CloudFront --> UI
+    CloudFront -->|/api/v1/*| Inv[Inventory Management Service<br/>Spring Boot + Auth]
+    CloudFront -->|/api/notifications/*| APIGW[Amazon API Gateway]
     APIGW --> Lambda[Notification Management Service<br/>AWS Lambda]
   end
   Inv --> IDB[(inventory_db)]

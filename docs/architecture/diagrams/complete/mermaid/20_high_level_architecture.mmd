@@ -4,7 +4,7 @@ flowchart TB
     React["Existing React SPA"]
   end
   subgraph Edge["Edge / Routing Tier"]
-    Nginx["Nginx<br/>Static SPA + Reverse Proxy"]
+    CloudFront["CloudFront<br/>S3 SPA + API Routing"]
     Gateway["API Gateway<br/>Notification endpoints"]
   end
   subgraph K8s["Kubernetes Workload"]
@@ -18,9 +18,9 @@ flowchart TB
     IDB[("inventory_db")]
     NDB[("notification_db")]
   end
-  Browser --> React --> Nginx
-  Nginx -->|"/api/v1/*"| Inventory
-  Nginx -->|"/api/notifications/*"| Gateway --> Lambda
+  Browser --> React --> CloudFront
+  CloudFront -->|"/api/v1/*"| Inventory
+  CloudFront -->|"/api/notifications/*"| Gateway --> Lambda
   Inventory --> IDB
   Dispatcher --> IDB
   Inventory --> Dispatcher

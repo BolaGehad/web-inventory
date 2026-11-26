@@ -1,9 +1,11 @@
 flowchart TB
   Internet((Internet / HTTPS))
+  subgraph Edge["AWS Edge"]
+    CloudFront["CloudFront Distribution"]
+    S3[("Private S3 React SPA origin")]
+  end
   subgraph K8s["Kubernetes Cluster"]
-    Nginx["Nginx Deployment<br/>React SPA + reverse proxy"]
     Inventory["Inventory Management Deployment<br/>Spring Boot + Authentication + Outbox"]
-    Nginx -->|"Cluster service HTTP"| Inventory
   end
   subgraph AWS["AWS Managed Runtime"]
     APIGW["API Gateway"]
@@ -11,8 +13,10 @@ flowchart TB
     PG[("PostgreSQL Server<br/>inventory_db | notification_db")]
     APIGW --> Lambda
   end
-  Internet --> Nginx
-  Nginx -->|"HTTPS proxy"| APIGW
+  Internet --> CloudFront
+  CloudFront -->|SPA origin| S3
+  CloudFront -->|"/api/v1/* HTTPS origin"| Inventory
+  CloudFront -->|"/api/notifications/* HTTPS origin"| APIGW
   Inventory -->|"JDBC inventory_db"| PG
   Lambda -->|"JDBC notification_db"| PG
   Inventory -->|"Async Lambda Invoke"| Lambda

@@ -2,19 +2,23 @@ flowchart TB
   subgraph Client["User Device"]
     Browser[Desktop / Tablet / Mobile Browser]
   end
+  subgraph Edge["AWS Edge"]
+    CloudFront[CloudFront Distribution]
+    S3[(Private S3 React SPA origin)]
+  end
   subgraph K8s["Kubernetes Cluster"]
-    Nginx[Nginx Pod - React SPA]
     Inv[Inventory Service Pods - Spring Boot]
-    Browser -->|HTTPS| Nginx
-    Nginx -->|ClusterIP| Inv
   end
   subgraph AWS["AWS Managed Services"]
     APIGW[API Gateway]
     Lambda[Notification Lambda]
     RDS[(PostgreSQL Server)]
-    Inv -->|Async Invoke| Lambda
-    Nginx -->|HTTPS| APIGW
     APIGW --> Lambda
-    Inv -->|inventory_db| RDS
-    Lambda -->|notification_db| RDS
   end
+  Browser -->|HTTPS| CloudFront
+  CloudFront -->|SPA origin| S3
+  CloudFront -->|/api/v1/* HTTPS origin| Inv
+  CloudFront -->|/api/notifications/* HTTPS origin| APIGW
+  Inv -->|Async Invoke| Lambda
+  Inv -->|inventory_db| RDS
+  Lambda -->|notification_db| RDS

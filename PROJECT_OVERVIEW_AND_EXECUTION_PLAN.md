@@ -15,7 +15,7 @@ It complements—not replaces—the detailed Mermaid and PlantUML diagrams, `DIA
 
 ## 2. Product summary
 
-Apex Inventory is a Smart Inventory Management System intended to help an organization maintain an accurate, auditable view of its products and stock. Authorized users should be able to manage the product catalogue, record stock movements, monitor low/out-of-stock conditions, receive and manage in-app notifications, and review inventory reports.
+Apex Inventory is a restaurant inventory and branch management system intended to give an organization an accurate, auditable view of its shared product catalogue and stock at each branch. Authorized users should be able to manage branches, products and categories, record branch-level stock movements, monitor low/out-of-stock conditions, receive and manage in-app notifications, and review inventory reports.
 
 The project already has a React UI/UX installed in the repository. The implementation goal is to build and integrate the backend and infrastructure around that existing frontend—not to redesign or replace the UI. Nginx will serve the built React single-page application and route frontend API calls to the correct backend boundary.
 
@@ -50,12 +50,15 @@ The following capabilities define the intended scope. They are capability-level 
 - Enforce authorization on the server for every protected operation.
 
 ### 4.2 Product catalogue
+- Manage branches and assign users to one or more permitted branches; system administrators can view/manage all branches.
 - Create, view, update, and deactivate/manage products as the approved business rules require.
+- Maintain branch-specific quantities and minimum thresholds for shared catalogue products.
 - Manage product categories.
 - Search, filter, and retrieve product details.
 - Validate product identifiers and prevent invalid or duplicate catalogue data according to confirmed rules.
 
 ### 4.3 Stock operations and auditability
+- Require an explicit authorized branch context for stock operations, movement history, and branch-filtered reports.
 - Record stock-in operations.
 - Record stock-out operations.
 - Record authorized stock adjustments.
@@ -84,11 +87,11 @@ The following capabilities define the intended scope. They are capability-level 
 
 ### 5.1 Frontend and edge routing
 
-- **React frontend:** Existing application. Preserve its UI, routes, component structure, and behavior unless the project owner explicitly approves a change.
-- **Nginx:** Serves the React production build; provides SPA fallback; acts as the reverse proxy/API routing layer.
-- `/` serves the React application.
-- `/api/v1/` routes to the Inventory Management Service.
-- `/api/notifications/` routes to API Gateway, which invokes the Notification Management Lambda.
+- **React frontend:** Implement the application using the owner-supplied Stitch HTML screens as the visual and interaction reference. Preserve the established design system and improve incomplete or misleading workflows to match the approved product features.
+- **AWS CloudFront + S3:** CloudFront serves the built React single-page application from a private S3 origin with SPA route fallback.
+- CloudFront behavior `/api/v1/*` routes to the Inventory Management Service origin and forwards the Authorization header.
+- CloudFront behavior `/api/notifications/*` routes to API Gateway, which invokes the Notification Management Lambda; this remains a distinct service boundary.
+- Local development uses Vite and may proxy the two API prefixes to local endpoints. Nginx is not part of the approved production hosting path.
 - Exact upstream addresses, headers, CORS behavior, authentication forwarding, and route rewrite behavior must be verified against the actual frontend and deployment environment.
 
 ### 5.2 Inventory Management Service
@@ -97,6 +100,7 @@ The following capabilities define the intended scope. They are capability-level 
 - **Runtime:** Long-running application deployed as a Kubernetes workload.
 - **Owns:** Authentication, JWT/RBAC, user management, product catalogue, categories, stock operations, stock movement/audit history, inventory reporting, transactional outbox, and the outbox dispatcher.
 - **Database:** `inventory_db`.
+- **Branch scope:** branches are first-class inventory locations. Product/category catalogue records are shared; stock quantities and minimum thresholds are branch-specific. Staff and managers operate only in branches assigned to their users; system administrators have global scope. Stock movements and reports must include the branch context. Do not imply cross-branch transfer capability until its business rules are defined.
 - Authentication is a module/capability inside this service. **Do not create a separate Authentication microservice.**
 
 ### 5.3 Notification Management Service
@@ -207,14 +211,15 @@ The first agent must perform reconnaissance and report findings before coding. A
 | 0 | Repository reconnaissance | Verified frontend/API contracts, backend state, toolchain versions, Git state, existing tests, architecture discrepancies | Baseline builds/tests; diagram rendering checks; report verified facts and blockers |
 | 1 | Database foundation | Separate database configuration/credentials, migrations, ownership boundaries | Migration tests against PostgreSQL; repository/persistence integration tests |
 | 2 | Authentication and RBAC | Inventory-owned login/session/token and server-side authorization | Unit tests for auth rules; HTTP/security integration tests |
-| 3 | Product/category APIs | Catalogue operations matching React contracts | Service unit tests; API + PostgreSQL integration tests |
-| 4 | Stock operations and movement history | Correct stock-in/out/adjustment behavior and audit trail | Business-rule tests; transaction, rollback, and concurrency integration tests |
-| 5 | Transactional outbox and dispatcher | Atomic outbox creation and reliable dispatch | Atomicity tests; dispatcher retry/claim tests; adapter contract tests |
-| 6 | Notification Lambda and APIs | Idempotent event handling and in-app notification endpoints | Handler/rule/idempotency unit tests; Lambda/API/DB integration tests |
-| 7 | Nginx and frontend integration | React UI connected to both backend boundaries | Nginx config validation; route/proxy/SPA fallback and API contract smoke tests |
-| 8 | Reporting | Required inventory reports | Calculation/permission unit tests; DB/API integration tests |
-| 9 | Kubernetes deployment | Deployable manifests and verified runtime behavior | Manifest validation; local cluster deployment and smoke tests |
-| 10 | CI/CD and infrastructure | Reproducible build/test/image/deployment workflow | Pipeline checks; safe environment deployment verification |
+| 3 | Branch management and assignment | Branch CRUD, user-to-branch assignments, scoped access policy | Unit tests; HTTP/PostgreSQL integration tests for branch isolation and global administration |
+| 4 | Product/category APIs | Shared catalogue operations plus branch inventory view matching React contracts | Service unit tests; API + PostgreSQL integration tests |
+| 5 | Stock operations and movement history | Branch-scoped stock-in/out/adjustment behavior and audit trail | Business-rule tests; transaction, rollback, cross-branch denial, and concurrency integration tests |
+| 6 | Transactional outbox and dispatcher | Atomic outbox creation and reliable dispatch | Atomicity tests; dispatcher retry/claim tests; adapter contract tests |
+| 7 | Notification Lambda and APIs | Idempotent event handling and in-app notification endpoints | Handler/rule/idempotency unit tests; Lambda/API/DB integration tests |
+| 8 | CloudFront/S3 and frontend integration | React UI connected to both backend boundaries and branch context | CloudFront behavior/policy validation; S3 SPA fallback, route/API contract smoke tests |
+| 9 | Reporting | Required branch-filtered inventory reports | Calculation/permission unit tests; DB/API integration tests |
+| 10 | Kubernetes deployment | Deployable manifests and verified runtime behavior | Manifest validation; local cluster deployment and smoke tests |
+| 11 | CI/CD and infrastructure | Reproducible build/test/image/deployment workflow | Pipeline checks; safe environment deployment verification |
 
 This order may be adjusted only when repository dependencies or owner-approved decisions justify it. Record the reason in `AI_COLLABORATION.md`.
 

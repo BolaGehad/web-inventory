@@ -1,18 +1,18 @@
 sequenceDiagram
   actor Manager
   participant React
-  participant Nginx
+  participant CloudFront
   participant API as Inventory Spring Boot
   participant Report as Reporting Module
   participant DB as inventory_db
   Manager->>React: Request stock / movement report
-  React->>Nginx: GET /api/v1/reports/*
-  Nginx->>API: Forward request + JWT
+  React->>CloudFront: GET /api/v1/reports/*
+  CloudFront->>API: Forward request + JWT
   API->>API: Authenticate and authorize manager
   API->>Report: Build report for filters/date range
   Report->>DB: Execute read-only aggregate queries
   DB-->>Report: Aggregated inventory data
   Report-->>API: Report DTO
-  API-->>Nginx: JSON/CSV response
-  Nginx-->>React: Report data
+  API-->>CloudFront: JSON/CSV response
+  CloudFront-->>React: Report data
   React-->>Manager: Display or export report

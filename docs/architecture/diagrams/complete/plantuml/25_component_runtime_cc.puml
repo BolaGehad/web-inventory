@@ -3,7 +3,7 @@ title Apex Inventory — Runtime Component & Connector (C&C)
 left to right direction
 actor "Staff / Manager / Admin" as User
 component "Existing React SPA" as React
-component "Nginx" as Nginx
+component "CloudFront" as CloudFront
 component "Inventory REST API
 Spring Boot" as InvAPI
 component "Auth + JWT/RBAC" as Auth
@@ -16,9 +16,9 @@ component "Notification Lambda" as Lambda
 database "inventory_db" as IDB
 database "notification_db" as NDB
 User --> React : HTTPS
-React --> Nginx : HTTP(S)
-Nginx --> InvAPI : /api/v1/*
-Nginx --> Gateway : /api/notifications/*
+React --> CloudFront : HTTP(S)
+CloudFront --> InvAPI : /api/v1/*
+CloudFront --> Gateway : /api/notifications/*
 InvAPI --> Auth
 InvAPI --> Catalog
 InvAPI --> Stock

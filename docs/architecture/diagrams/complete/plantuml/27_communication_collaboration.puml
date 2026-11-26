@@ -2,7 +2,7 @@
 title Stock Operation — Communication / Collaboration Diagram
 left to right direction
 object "1: React UI" as UI
-object "2: Nginx" as Proxy
+object "2: CloudFront" as Proxy
 object "3: StockController" as Controller
 object "4: StockService" as Service
 object "5: ProductRepository" as ProductRepo
