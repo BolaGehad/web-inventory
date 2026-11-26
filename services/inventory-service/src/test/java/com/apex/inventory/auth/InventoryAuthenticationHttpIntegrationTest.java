@@ -468,6 +468,49 @@ class InventoryAuthenticationHttpIntegrationTest {
         assertTrue(globalReport.body().contains("Report Flour"));
     }
 
+    @Test
+    void administratorsProvisionUsersAndOnlyAdministratorsCanManageAccounts() throws Exception {
+        String adminToken=tokenFrom(postLogin(ADMIN_EMAIL,ADMIN_PASSWORD).body());
+        String staffToken=tokenFrom(postLogin(STAFF_EMAIL,STAFF_PASSWORD).body());
+        String email="new.manager."+UUID.randomUUID().toString().substring(0,8)+"@example.test";
+        String payload="{\"displayName\":\"New Branch Manager\",\"email\":\""+email+"\",\"password\":\"secure-initial-password\",\"role\":\"INVENTORY_MANAGER\",\"branchIds\":[\""+managerBranchId+"\"]}";
+        HttpResponse<String> created=sendJson("POST","/api/v1/users",adminToken,payload);
+        assertEquals(HttpStatus.CREATED.value(),created.statusCode(),created.body());
+        assertTrue(created.body().contains("INVENTORY_MANAGER"));
+        assertTrue(created.body().contains(managerBranchCode));
+        assertEquals(HttpStatus.OK.value(),getWithToken("/api/v1/users",adminToken).statusCode());
+        assertEquals(HttpStatus.FORBIDDEN.value(),getWithToken("/api/v1/users",staffToken).statusCode());
+        assertEquals(HttpStatus.FORBIDDEN.value(),sendJson("POST","/api/v1/users",staffToken,payload).statusCode());
+        assertEquals(HttpStatus.OK.value(),postLogin(email,"secure-initial-password").statusCode());
+        UUID createdId=UUID.fromString(UUID_PATTERN.matcher(created.body()).results().findFirst().orElseThrow().group(1));
+        HttpResponse<String> deactivated=sendJson("PATCH","/api/v1/users/"+createdId,adminToken,"{\"enabled\":false}");
+        assertEquals(HttpStatus.OK.value(),deactivated.statusCode(),deactivated.body());
+        assertTrue(deactivated.body().contains("\"enabled\":false"));
+        assertEquals(HttpStatus.UNAUTHORIZED.value(),postLogin(email,"secure-initial-password").statusCode());
+        UUID adminId=userIdByEmail(ADMIN_EMAIL);
+        assertEquals(HttpStatus.BAD_REQUEST.value(),sendJson("PATCH","/api/v1/users/"+adminId,adminToken,"{\"role\":\"INVENTORY_MANAGER\"}").statusCode());
+    }
+
+    @Test
+    void concurrentAdministratorChangesCannotRemoveTheLastActiveAdministrator() throws Exception {
+        String adminToken=tokenFrom(postLogin(ADMIN_EMAIL,ADMIN_PASSWORD).body());
+        String secondEmail="second.admin."+UUID.randomUUID().toString().substring(0,8)+"@example.test";
+        HttpResponse<String> second=sendJson("POST","/api/v1/users",adminToken,"{\"displayName\":\"Second Administrator\",\"email\":\""+secondEmail+"\",\"password\":\"secure-admin-password\",\"role\":\"SYSTEM_ADMINISTRATOR\",\"branchIds\":[]}");
+        assertEquals(HttpStatus.CREATED.value(),second.statusCode(),second.body());
+        UUID firstId=userIdByEmail(ADMIN_EMAIL),secondId=UUID.fromString(UUID_PATTERN.matcher(second.body()).results().findFirst().orElseThrow().group(1));
+        String secondToken=tokenFrom(postLogin(secondEmail,"secure-admin-password").body());
+        var pool=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try{
+            var first=pool.submit(()->sendJson("PATCH","/api/v1/users/"+secondId,adminToken,"{\"enabled\":false}"));
+            var other=pool.submit(()->sendJson("PATCH","/api/v1/users/"+firstId,secondToken,"{\"enabled\":false}"));
+            int statusA=first.get().statusCode(),statusB=other.get().statusCode();
+            assertTrue((statusA==200&&statusB==400)||(statusA==400&&statusB==200),"one administrator change succeeds and the other preserves the final account: "+statusA+", "+statusB);
+            try(Connection connection=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var statement=connection.prepareStatement("SELECT COUNT(DISTINCT u.id) FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE u.enabled AND r.name='SYSTEM_ADMINISTRATOR'" );var rows=statement.executeQuery()){
+                assertTrue(rows.next());assertTrue(rows.getInt(1)>=1);
+            }
+        }finally{pool.shutdownNow();}
+    }
+
     private static String movementBody(UUID productId,String type,String quantity,String reference,String reason){
         return "{\"productId\":\""+productId+"\",\"movementType\":\""+type+"\",\"quantity\":"+quantity+",\"reference\":"+(reference==null?"null":"\""+reference+"\"")+",\"reason\":\""+reason+"\"}";
     }
@@ -476,6 +519,7 @@ class InventoryAuthenticationHttpIntegrationTest {
     private void createRejectMovementTrigger() throws Exception {executeSql("CREATE FUNCTION reject_stock_test_movement() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN RAISE EXCEPTION 'forced movement failure'; END $$; CREATE TRIGGER reject_stock_test_movement BEFORE INSERT ON stock_movements FOR EACH ROW EXECUTE FUNCTION reject_stock_test_movement()");}
     private void dropRejectMovementTrigger() throws Exception {executeSql("DROP TRIGGER reject_stock_test_movement ON stock_movements; DROP FUNCTION reject_stock_test_movement()");}
     private int movementCount(UUID branchId,UUID productId) throws Exception {try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.prepareStatement("SELECT COUNT(*) FROM stock_movements WHERE branch_id=? AND product_id=?")){s.setObject(1,branchId);s.setObject(2,productId);try(ResultSet r=s.executeQuery()){r.next();return r.getInt(1);}}}
+    private UUID userIdByEmail(String email) throws Exception {try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.prepareStatement("SELECT id FROM users WHERE email=?")){s.setString(1,email);try(ResultSet r=s.executeQuery()){assertTrue(r.next());return r.getObject(1,UUID.class);}}}
     private int thresholdEventCount(UUID productId) throws Exception {try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.prepareStatement("SELECT COUNT(*) FROM outbox_events WHERE aggregate_id=? AND event_type='STOCK_THRESHOLD_TRANSITION'")){s.setObject(1,productId);try(ResultSet r=s.executeQuery()){r.next();return r.getInt(1);}}}
     private boolean thresholdRecipientsInclude(UUID productId,String email) throws Exception {try(Connection c=DriverManager.getConnection(POSTGRES.getJdbcUrl(),POSTGRES.getUsername(),POSTGRES.getPassword());var s=c.prepareStatement("SELECT bool_or(jsonb_exists(payload->'recipientUserIds',(SELECT id::text FROM users WHERE email=?))) FROM outbox_events WHERE aggregate_id=? AND event_type='STOCK_THRESHOLD_TRANSITION'")){s.setString(1,email);s.setObject(2,productId);try(ResultSet r=s.executeQuery()){r.next();return r.getBoolean(1);}}}
 

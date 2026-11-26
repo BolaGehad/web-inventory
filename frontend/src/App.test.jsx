@@ -50,4 +50,21 @@ describe('Apex Inventory frontend', () => {
     expect(screen.getAllByText('Pantry').length).toBe(2);
     expect(fetch).toHaveBeenCalledWith('/api/v1/reports?days=30&bucket=day&deadStockDays=60', expect.objectContaining({ headers: expect.objectContaining({ 'X-Branch-Id': 'branch-1' }) }));
   });
+
+  it('lists accounts and provisions users through the admin API with branch assignment', async () => {
+    sessionStorage.setItem('apex.accessToken', 'admin-jwt');
+    sessionStorage.setItem('apex.branchId', 'branch-1');
+    sessionStorage.setItem('apex.user', JSON.stringify({ id: 'admin-1', email: 'admin@example.test', roles: ['SYSTEM_ADMINISTRATOR'] }));
+    const branches = [{ id: 'branch-1', name: 'Downtown', code: 'DT', active: true }];
+    const accounts = [{ id: 'admin-1', displayName: 'Admin User', email: 'admin@example.test', enabled: true, roles: ['SYSTEM_ADMINISTRATOR'], branches: [] }];
+    vi.stubGlobal('fetch', vi.fn().mockImplementation((url, options={}) => Promise.resolve({ ok: true, status: options.method==='POST'?201:200, json: async () => String(url).endsWith('/branches') ? branches : String(url).endsWith('/users') && options.method!=='POST' ? accounts : { id: 'new-user' } })));
+    render(<MemoryRouter initialEntries={['/users']}><App /></MemoryRouter>);
+    expect(await screen.findByText('Admin User')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Branch Manager' } });
+    fireEvent.change(screen.getByLabelText('Corporate email'), { target: { value: 'manager@example.test' } });
+    fireEvent.change(screen.getByLabelText(/Initial password/), { target: { value: 'secure-initial-password' } });
+    fireEvent.click(screen.getByLabelText('Downtown · DT'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/users', expect.objectContaining({ method: 'POST', body: expect.stringContaining('secure-initial-password') })));
+  });
 });
