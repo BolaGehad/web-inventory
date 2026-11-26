@@ -13,3 +13,11 @@ apex:
     issuer: ${JWT_ISSUER}
     audience: ${JWT_AUDIENCE}
     access-token-ttl: ${JWT_ACCESS_TOKEN_TTL:PT15M}
+  outbox:
+    enabled: ${OUTBOX_DISPATCH_ENABLED:false}
+    function-name: ${NOTIFICATION_LAMBDA_FUNCTION:apex-notification-handler}
+    region: ${AWS_REGION:us-east-1}
+    endpoint: ${LAMBDA_ENDPOINT:}
+    batch-size: ${OUTBOX_BATCH_SIZE:20}
+    poll-delay-ms: ${OUTBOX_POLL_DELAY_MS:5000}
+    lease-seconds: ${OUTBOX_LEASE_SECONDS:60}
