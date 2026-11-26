@@ -1,0 +1,60 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: apex-postgres
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_ROOT_PASSWORD:-LocalPostgresRoot123!}
+    ports:
+      - "5432:5432"
+    volumes:
+      - apex_pg_data:/var/lib/postgresql/data
+      - ./docker/postgres/init-databases.sql:/docker-entrypoint-initdb.d/01-init-databases.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  inventory-service:
+    build:
+      context: .
+      dockerfile: services/inventory-service/Dockerfile
+    container_name: apex-inventory-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    environment:
+      INVENTORY_DB_URL: jdbc:postgresql://postgres:5432/inventory_db
+      INVENTORY_DB_USERNAME: inventory_app
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:-LocalInventoryApp123!}
+      JWT_PRIVATE_KEY_BASE64: ${JWT_PRIVATE_KEY_BASE64}
+      JWT_PUBLIC_KEY_BASE64: ${JWT_PUBLIC_KEY_BASE64}
+      JWT_ISSUER: ${JWT_ISSUER:-https://apex-inventory.local}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-apex-inventory-api}
+      OUTBOX_DISPATCH_ENABLED: "true"
+      LAMBDA_ENDPOINT: http://notification-service:3000
+      NOTIFICATION_LAMBDA_FUNCTION: apex-notification-handler
+      AWS_REGION: us-east-1
+      AWS_ACCESS_KEY_ID: local
+      AWS_SECRET_ACCESS_KEY: local
+
+  notification-service:
+    build:
+      context: .
+      dockerfile: services/notification-service/Dockerfile
+    container_name: apex-notification-service
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "3000:3000"
+    environment:
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      NOTIFICATION_DB_USERNAME: notification_app
+      NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-LocalNotificationApp123!}
+      NOTIFICATION_PORT: "3000"
+
+volumes:
+  apex_pg_data:

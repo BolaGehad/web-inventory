@@ -67,4 +67,60 @@ describe('Apex Inventory frontend', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create account' }));
     await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/users', expect.objectContaining({ method: 'POST', body: expect.stringContaining('secure-initial-password') })));
   });
+
+  it('allows any signed-in user to update profile and change password', async () => {
+    sessionStorage.setItem('apex.accessToken', 'staff-jwt');
+    sessionStorage.setItem('apex.branchId', 'branch-1');
+    sessionStorage.setItem('apex.user', JSON.stringify({ id: 'u-staff', email: 'staff@example.test', displayName: 'Staff One', roles: ['INVENTORY_STAFF'] }));
+    vi.stubGlobal('fetch', vi.fn().mockImplementation((url, options = {}) => {
+      if (String(url).endsWith('/branches')) return Promise.resolve({ ok: true, status: 200, json: async () => [{ id: 'branch-1', name: 'Main', code: 'MAIN', active: true }] });
+      if (String(url).endsWith('/auth/me') && options.method === 'PATCH') return Promise.resolve({ ok: true, status: 200, json: async () => ({ id: 'u-staff', email: 'staff@example.test', displayName: 'Staff Renamed', roles: ['INVENTORY_STAFF'] }) });
+      if (String(url).endsWith('/auth/change-password')) return Promise.resolve({ ok: true, status: 204, json: async () => null });
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    }));
+    render(<MemoryRouter initialEntries={['/profile']}><App /></MemoryRouter>);
+    expect(await screen.findByRole('heading', { name: /My profile/i })).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Display name'), { target: { value: 'Staff Renamed' } });
+    fireEvent.click(screen.getByRole('button', { name: /Save profile/i }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/auth/me', expect.objectContaining({ method: 'PATCH', body: expect.stringContaining('Staff Renamed') })));
+    fireEvent.change(screen.getByLabelText('Current password'), { target: { value: 'OldPassword123!' } });
+    fireEvent.change(screen.getByLabelText('New password'), { target: { value: 'NewStrongPassword123!' } });
+    fireEvent.change(screen.getByLabelText('Confirm new password'), { target: { value: 'NewStrongPassword123!' } });
+    fireEvent.click(screen.getByRole('button', { name: /Update password/i }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/auth/change-password', expect.objectContaining({ method: 'POST' })));
+  });
+
+  it('lets managers set unit price and low-stock threshold on products and shows target branch & out-of-stock in stock operations', async () => {
+    sessionStorage.setItem('apex.accessToken', 'mgr-jwt');
+    sessionStorage.setItem('apex.branchId', 'branch-1');
+    sessionStorage.setItem('apex.user', JSON.stringify({ id: 'u-mgr', email: 'mgr@example.test', displayName: 'Mgr', roles: ['INVENTORY_MANAGER'] }));
+    vi.stubGlobal('fetch', vi.fn().mockImplementation((url, options = {}) => {
+      if (String(url).endsWith('/branches')) return Promise.resolve({ ok: true, status: 200, json: async () => [{ id: 'branch-1', name: 'Downtown', code: 'DT', active: true }] });
+      if (String(url).endsWith('/categories')) return Promise.resolve({ ok: true, status: 200, json: async () => [{ id: 'cat-1', name: 'Pantry' }] });
+      if (String(url).includes('/products') && options.method === 'POST') return Promise.resolve({ ok: true, status: 201, json: async () => ({ id: 'p-1' }) });
+      if (String(url).includes('/products')) return Promise.resolve({ ok: true, status: 200, json: async () => [{ id: 'p-1', sku: 'OIL-1', name: 'Olive Oil', categoryId: 'cat-1', categoryName: 'Pantry', unitPrice: 12.5, quantityOnHand: 2, minimumQuantity: 5, active: true }] });
+      if (String(url).endsWith('/stock-movements') && options.method === 'POST') return Promise.resolve({ ok: true, status: 201, json: async () => ({ productName: 'Olive Oil', quantityAfter: 0, minimumQuantity: 5, status: 'OUT_OF_STOCK' }) });
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({}) });
+    }));
+    render(<MemoryRouter initialEntries={['/products']}><App /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByText('Olive Oil')).toBeTruthy());
+    fireEvent.click(screen.getByRole('button', { name: /Add product/i }));
+    fireEvent.change(screen.getByLabelText('Product name'), { target: { value: 'Olive Oil' } });
+    fireEvent.change(screen.getByLabelText('SKU'), { target: { value: 'OIL-1' } });
+    fireEvent.change(screen.getByLabelText('Category'), { target: { value: 'cat-1' } });
+    fireEvent.change(screen.getByLabelText('Unit price ($)'), { target: { value: '12.50' } });
+    fireEvent.change(screen.getByLabelText('Low-stock threshold (branch minimum)'), { target: { value: '5' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create product' }));
+    await waitFor(() => expect(fetch).toHaveBeenCalledWith('/api/v1/products', expect.objectContaining({ method: 'POST', body: expect.stringContaining('"minimumQuantity":5') })));
+
+    cleanup();
+    render(<MemoryRouter initialEntries={['/stock']}><App /></MemoryRouter>);
+    expect(await screen.findByLabelText('Target branch')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('Operation'), { target: { value: 'STOCK_OUT' } });
+    fireEvent.change(screen.getByLabelText('Product'), { target: { value: 'p-1' } });
+    fireEvent.change(screen.getByLabelText('Quantity'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Submit movement' }));
+    expect(await screen.findByText(/Downtown \(DT\)/)).toBeTruthy();
+    expect(screen.getAllByText('Out of stock').length).toBeGreaterThanOrEqual(1);
+  });
 });

@@ -42,13 +42,13 @@ public class CatalogueService {
         if(request==null) throw new IllegalArgumentException("Product request is required");
         UUID categoryId=CatalogueRules.id(request.categoryId(),"Category"); repository.requireCategory(categoryId);
         UUID targetBranch=branchId==null?null:branches.requireActiveBranch(actor,admin,branchId).id();
-        try { return repository.createProduct(UUID.randomUUID(),categoryId,CatalogueRules.sku(request.sku()),CatalogueRules.name(request.name(),"Product name",180),CatalogueRules.optionalText(request.description(),4000),CatalogueRules.price(request.unitPrice()),targetBranch); }
+        try { return repository.createProduct(UUID.randomUUID(),categoryId,CatalogueRules.sku(request.sku()),CatalogueRules.name(request.name(),"Product name",180),CatalogueRules.optionalText(request.description(),4000),CatalogueRules.price(request.unitPrice()),CatalogueRules.minimumQuantity(request.minimumQuantity()),targetBranch); }
         catch(DataIntegrityViolationException ex) { throw new CatalogueConflictException("A product with this SKU already exists",ex); }
     }
     @Transactional public Product updateProduct(UUID actor,boolean admin,UUID branchId,UUID id,CatalogueRequests.UpdateProduct request) {
         if(request==null || request.categoryId()==null || request.sku()==null || request.name()==null || request.unitPrice()==null) throw new IllegalArgumentException("Category, SKU, name, and unit price are required for product update");
         Branch branch=branches.requireActiveBranch(actor,admin,branchId); repository.ensureProduct(id); repository.requireCategory(request.categoryId());
-        try { return repository.updateProduct(id,request.categoryId(),CatalogueRules.sku(request.sku()),CatalogueRules.name(request.name(),"Product name",180),CatalogueRules.optionalText(request.description(),4000),CatalogueRules.price(request.unitPrice()),request.active(),branch.id()); }
+        try { return repository.updateProduct(id,request.categoryId(),CatalogueRules.sku(request.sku()),CatalogueRules.name(request.name(),"Product name",180),CatalogueRules.optionalText(request.description(),4000),CatalogueRules.price(request.unitPrice()),request.active(),CatalogueRules.minimumQuantity(request.minimumQuantity()),branch.id()); }
         catch(DataIntegrityViolationException ex) { throw new CatalogueConflictException("A product with this SKU already exists",ex); }
     }
 }

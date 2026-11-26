@@ -511,6 +511,62 @@ class InventoryAuthenticationHttpIntegrationTest {
         }finally{pool.shutdownNow();}
     }
 
+    @Test
+    void anyAuthenticatedUserCanUpdateOwnProfileAndChangePassword() throws Exception {
+        String staffToken = tokenFrom(postLogin(STAFF_EMAIL, STAFF_PASSWORD).body());
+        HttpResponse<String> me = getWithToken("/api/v1/auth/me", staffToken);
+        assertEquals(HttpStatus.OK.value(), me.statusCode(), me.body());
+        assertTrue(me.body().contains(STAFF_EMAIL));
+
+        HttpResponse<String> updated = sendJson("PATCH", "/api/v1/auth/me", staffToken, "{\"displayName\":\"Updated Staff Name\"}");
+        assertEquals(HttpStatus.OK.value(), updated.statusCode(), updated.body());
+        assertTrue(updated.body().contains("Updated Staff Name"));
+
+        assertEquals(HttpStatus.BAD_REQUEST.value(),
+                sendJson("POST", "/api/v1/auth/change-password", staffToken,
+                        "{\"currentPassword\":\"wrong-password\",\"newPassword\":\"new-strong-password-123\"}").statusCode());
+        assertEquals(HttpStatus.BAD_REQUEST.value(),
+                sendJson("POST", "/api/v1/auth/change-password", staffToken,
+                        "{\"currentPassword\":\"" + STAFF_PASSWORD + "\",\"newPassword\":\"short\"}").statusCode());
+
+        HttpResponse<String> changed = sendJson("POST", "/api/v1/auth/change-password", staffToken,
+                "{\"currentPassword\":\"" + STAFF_PASSWORD + "\",\"newPassword\":\"new-strong-password-123\"}");
+        assertEquals(HttpStatus.NO_CONTENT.value(), changed.statusCode(), changed.body());
+        assertEquals(HttpStatus.UNAUTHORIZED.value(), postLogin(STAFF_EMAIL, STAFF_PASSWORD).statusCode());
+        HttpResponse<String> relogin = postLogin(STAFF_EMAIL, "new-strong-password-123");
+        assertEquals(HttpStatus.OK.value(), relogin.statusCode(), relogin.body());
+        String newStaffToken = tokenFrom(relogin.body());
+        assertEquals(HttpStatus.NO_CONTENT.value(),
+                sendJson("POST", "/api/v1/auth/change-password", newStaffToken,
+                        "{\"currentPassword\":\"new-strong-password-123\",\"newPassword\":\"" + STAFF_PASSWORD + "\"}").statusCode());
+    }
+
+    @Test
+    void productMinimumThresholdAndOutOfStockTransitionWorkPerBranch() throws Exception {
+        String managerToken = tokenFrom(postLogin(MANAGER_EMAIL, MANAGER_PASSWORD).body());
+        HttpResponse<String> cat = sendJson("POST", "/api/v1/categories", managerToken, "{\"name\":\"Threshold Cat " + UUID.randomUUID().toString().substring(0, 6) + "\",\"description\":\"test\"}");
+        assertEquals(HttpStatus.CREATED.value(), cat.statusCode(), cat.body());
+        UUID categoryId = UUID.fromString(UUID_PATTERN.matcher(cat.body()).results().findFirst().orElseThrow().group(1));
+
+        String sku = "THR-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+        HttpResponse<String> created = sendJson("POST", "/api/v1/products", managerToken, managerBranchId,
+                "{\"categoryId\":\"" + categoryId + "\",\"sku\":\"" + sku + "\",\"name\":\"Threshold Oil\",\"description\":\"Olive oil\",\"unitPrice\":18.50,\"minimumQuantity\":5}");
+        assertEquals(HttpStatus.CREATED.value(), created.statusCode(), created.body());
+        assertTrue(created.body().contains("\"minimumQuantity\":5"), created.body());
+        UUID productId = UUID.fromString(UUID_PATTERN.matcher(created.body()).results().findFirst().orElseThrow().group(1));
+
+        HttpResponse<String> stockIn = sendJson("POST", "/api/v1/stock-movements", managerToken, managerBranchId,
+                movementBody(productId, "STOCK_IN", "3", "REF-1", "initial stock"));
+        assertEquals(HttpStatus.CREATED.value(), stockIn.statusCode(), stockIn.body());
+        assertTrue(stockIn.body().contains("\"status\":\"LOW_STOCK\""), stockIn.body());
+
+        HttpResponse<String> stockOut = sendJson("POST", "/api/v1/stock-movements", managerToken, managerBranchId,
+                movementBody(productId, "STOCK_OUT", "3", "REF-2", "used all"));
+        assertEquals(HttpStatus.CREATED.value(), stockOut.statusCode(), stockOut.body());
+        assertTrue(stockOut.body().contains("\"status\":\"OUT_OF_STOCK\""), stockOut.body());
+        assertTrue(stockOut.body().contains("\"quantityAfter\":0"), stockOut.body());
+    }
+
     private static String movementBody(UUID productId,String type,String quantity,String reference,String reason){
         return "{\"productId\":\""+productId+"\",\"movementType\":\""+type+"\",\"quantity\":"+quantity+",\"reference\":"+(reference==null?"null":"\""+reference+"\"")+",\"reason\":\""+reason+"\"}";
     }
