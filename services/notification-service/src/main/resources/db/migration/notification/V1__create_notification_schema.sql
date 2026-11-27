@@ -1,4 +1,4 @@
-CREATE TABLE notifications (
+CREATE TABLE notification.notifications (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     recipient_user_id UUID NOT NULL,
     event_id VARCHAR(80) NOT NULL,
@@ -16,11 +16,11 @@ CREATE TABLE notifications (
     CONSTRAINT ck_notifications_resolved_timestamp CHECK (NOT is_resolved OR resolved_at IS NOT NULL)
 );
 
-CREATE INDEX idx_notifications_recipient_created ON notifications (recipient_user_id, created_at DESC);
-CREATE INDEX idx_notifications_recipient_unread ON notifications (recipient_user_id, created_at DESC) WHERE NOT is_read;
-CREATE INDEX idx_notifications_recipient_open ON notifications (recipient_user_id, created_at DESC) WHERE NOT is_resolved;
+CREATE INDEX idx_notifications_recipient_created ON notification.notifications (recipient_user_id, created_at DESC);
+CREATE INDEX idx_notifications_recipient_unread ON notification.notifications (recipient_user_id, created_at DESC) WHERE NOT is_read;
+CREATE INDEX idx_notifications_recipient_open ON notification.notifications (recipient_user_id, created_at DESC) WHERE NOT is_resolved;
 
-CREATE TABLE processed_events (
+CREATE TABLE notification.processed_events (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     event_id VARCHAR(80) NOT NULL,
     recipient_user_id UUID NOT NULL,

@@ -55,7 +55,7 @@ public class NotificationApiHandler implements RequestHandler<Map<String, Object
             catch (NumberFormatException error) { throw new IllegalArgumentException("Invalid limit"); }
         }
         if (limit < 1 || limit > 100) throw new IllegalArgumentException("Limit must be between 1 and 100");
-        String sql = "SELECT id,event_id,notification_type,title,message,payload->>'productName' product_name,is_read,is_resolved,created_at FROM notifications WHERE recipient_user_id=?" + (unreadOnly ? " AND NOT is_read" : "") + " ORDER BY created_at DESC,id DESC LIMIT ?";
+        String sql = "SELECT id,event_id,notification_type,title,message,payload->>'productName' product_name,is_read,is_resolved,created_at FROM notification.notifications WHERE recipient_user_id=?" + (unreadOnly ? " AND NOT is_read" : "") + " ORDER BY created_at DESC,id DESC LIMIT ?";
         try (Connection connection = dataSource.getConnection(); PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setObject(1, recipient); statement.setInt(2, limit);
             List<Map<String, Object>> items = new ArrayList<>();
@@ -77,7 +77,7 @@ public class NotificationApiHandler implements RequestHandler<Map<String, Object
         try (Connection connection = dataSource.getConnection()) { return unreadCount(connection, recipient); }
     }
     private int unreadCount(Connection connection, UUID recipient) throws Exception {
-        try (var statement = connection.prepareStatement("SELECT COUNT(*) FROM notifications WHERE recipient_user_id=? AND NOT is_read")) {
+        try (var statement = connection.prepareStatement("SELECT COUNT(*) FROM notification.notifications WHERE recipient_user_id=? AND NOT is_read")) {
             statement.setObject(1, recipient); try (var rows = statement.executeQuery()) { rows.next(); return rows.getInt(1); }
         }
     }
@@ -85,7 +85,7 @@ public class NotificationApiHandler implements RequestHandler<Map<String, Object
         String column = action.equals("read") ? "is_read" : "is_resolved";
         String timestamp = action.equals("read") ? "read_at" : "resolved_at";
         try (Connection connection = dataSource.getConnection();
-             var statement = connection.prepareStatement("UPDATE notifications SET " + column + "=TRUE," + timestamp + "=COALESCE(" + timestamp + ",CURRENT_TIMESTAMP) WHERE id=? AND recipient_user_id=?")) {
+             var statement = connection.prepareStatement("UPDATE notification.notifications SET " + column + "=TRUE," + timestamp + "=COALESCE(" + timestamp + ",CURRENT_TIMESTAMP) WHERE id=? AND recipient_user_id=?")) {
             statement.setObject(1, id); statement.setObject(2, recipient); return statement.executeUpdate() == 1;
         }
     }

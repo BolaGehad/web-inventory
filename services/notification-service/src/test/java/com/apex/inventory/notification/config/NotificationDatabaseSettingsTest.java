@@ -12,21 +12,22 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 
 class NotificationDatabaseSettingsTest {
     @Test
-    void buildsADataSourceForOnlyTheNotificationDatabase() {
+    void buildsADataSourceForInventoryDbWithNotificationSchema() {
         var dataSource = NotificationDataSourceFactory.fromEnvironment(Map.of(
-                "NOTIFICATION_DB_URL", "jdbc:postgresql://localhost:5432/notification_db",
+                "NOTIFICATION_DB_URL", "jdbc:postgresql://localhost:5432/inventory_db",
                 "NOTIFICATION_DB_USERNAME", "notification_app",
                 "NOTIFICATION_DB_PASSWORD", "test-only-password"));
 
         PGSimpleDataSource postgres = assertInstanceOf(PGSimpleDataSource.class, dataSource);
-        assertEquals("notification_db", postgres.getDatabaseName());
+        assertEquals("inventory_db", postgres.getDatabaseName());
+        assertEquals("notification", postgres.getCurrentSchema());
         assertEquals("notification_app", postgres.getUser());
     }
 
     @Test
-    void rejectsTheInventoryDatabaseAndMissingCredentials() {
+    void rejectsNonInventoryDatabaseAndMissingCredentials() {
         assertThrows(IllegalArgumentException.class, () -> NotificationDatabaseSettings.fromEnvironment(Map.of(
-                "NOTIFICATION_DB_URL", "jdbc:postgresql://localhost:5432/inventory_db",
+                "NOTIFICATION_DB_URL", "jdbc:postgresql://localhost:5432/notification_db",
                 "NOTIFICATION_DB_USERNAME", "notification_app",
                 "NOTIFICATION_DB_PASSWORD", "test-only-password")));
         assertThrows(IllegalArgumentException.class, () -> NotificationDatabaseSettings.fromEnvironment(Map.of()));
@@ -35,7 +36,7 @@ class NotificationDatabaseSettingsTest {
     @Test
     void doesNotPrintTheDatabasePassword() {
         NotificationDatabaseSettings settings = NotificationDatabaseSettings.fromEnvironment(Map.of(
-                "NOTIFICATION_DB_URL", "jdbc:postgresql://localhost:5432/notification_db",
+                "NOTIFICATION_DB_URL", "jdbc:postgresql://localhost:5432/inventory_db",
                 "NOTIFICATION_DB_USERNAME", "notification_app",
                 "NOTIFICATION_DB_PASSWORD", "test-only-password"));
 

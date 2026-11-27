@@ -110,6 +110,7 @@ Statuses allowed: `NOT STARTED`, `IN PROGRESS`, `BLOCKED`, `PASS`, `PASS WITH AP
 | ADR-007 | Production Kubernetes provider is undecided | Avoids inventing cloud/infrastructure commitment | Open |
 | ADR-008 | Production React hosting uses CloudFront with an S3 origin; API prefixes use separate CloudFront origins (Inventory and API Gateway/Lambda) | Owner explicitly confirmed AWS static hosting and the Notification Lambda boundary; supersedes ADR-006's Nginx production assumption | Accepted |
 | ADR-009 | Branch is a first-class inventory location; users receive explicit branch assignments | Owner confirmed branch-scoped inventory and access because branch management is a core product feature | Accepted |
+| ADR-010 | Single PostgreSQL database (`inventory_db`) with schema-level service isolation (`public` for Inventory, `notification` for Notification Lambda) | Owner approved consolidating `notification_db` into `inventory_db` under a dedicated `notification` schema owned by `notification_app` | Accepted |
 
 ## Test evidence log
 
@@ -399,3 +400,30 @@ Append each handoff below using this template:
 - Frontend tests & build: `npm --prefix frontend test -- --run` — PASS (7/7 tests); `npm --prefix frontend run build` — PASS (2166 modules).
 - Docker & live E2E test: `docker compose up -d --build` running (`apex-postgres`, `apex-inventory-service`, `apex-notification-service`) + Vite dev server (`http://localhost:5173`); `node scripts/e2e-smoke.mjs` — PASS (exit 0, 8/8 E2E stages including Outbox → Notification Lambda → `notification_db`).
 - Claim released / handed to: ready for local commit and merge into `main`; live Docker backend + Vite frontend left running for user manual testing.
+
+### 2026-11-27 15:59 UTC+2 — Antigravity — Free-Tier Terraform Infrastructure verified live
+- Task: build minimal Free-Tier AWS Terraform infrastructure (`infra/terraform/`) for VPC, public/private/isolated subnets, Security Groups, Bastion EC2, K8s Master & Worker EC2s (`t3.micro`), RDS PostgreSQL 16 (`db.t3.micro`), and AWS Secrets Manager, using `depi-task` key pair in `eu-west-3`.
+- Branch/base: `infra/free-tier-terraform-foundation` from `main`.
+- Files created/modified:
+  - `.gitignore` (ignore `.terraform/`, `*.tfstate*`, `*.tfplan`)
+  - `infra/terraform/` (`versions.tf`, `providers.tf`, `variables.tf`, `main.tf`, `outputs.tf`, and modules `vpc`, `security_groups`, `bastion`, `ec2_k8s`, `rds`)
+- Verification:
+  - `terraform fmt -recursive` & `terraform validate` — PASS (`Success! The configuration is valid.`)
+  - `terraform apply -auto-approve` — PASS (28 resources created in `eu-west-3`: VPC `vpc-0b01b4d32eafa968e`, Bastion `15.237.188.94`, K8s Master `10.0.10.214`, K8s Worker `10.0.10.26`, RDS PostgreSQL 16.15 `apex-inventory-dev-postgres.cfe2k86wicq6.eu-west-3.rds.amazonaws.com:5432`, Secrets Manager `apex-inventory/dev/rds-credentials`).
+  - Live connectivity checks via `C:\Users\myfin\.ssh\depi-task.pem`:
+    - Bastion -> K8s Master (`10.0.10.214`) SSH: PASS (`ip-10-0-10-214`)
+    - Bastion -> K8s Worker (`10.0.10.26`) SSH: PASS (`ip-10-0-10-26`)
+    - Bastion -> RDS (`10.0.40.208:5432`) `nc` + `psql` (`SELECT version(), current_database(), current_user;`) using Secrets Manager credentials: PASS (`PostgreSQL 16.15 | inventory_db | apex_admin`).
+- Status: Live infrastructure left running for user manual testing before `terraform destroy`.
+
+### 2026-11-27 19:16 UTC+2 — Antigravity — Single-database (`inventory_db`) + `notification` schema migration verified & pushed
+- Task: consolidate `notification_db` into the single `inventory_db` database using a dedicated `notification` PostgreSQL schema owned by `notification_app` (ADR-010).
+- Files modified:
+  - `services/database-support`: `DatabaseTarget.java`, `DatabaseTargetTest.java` (`forNotifications` targets `inventory_db`).
+  - `services/notification-service`: `NotificationDataSourceFactory.java` (`setCurrentSchema("notification")`), `V1__create_notification_schema.sql` (`notification.notifications`, `notification.processed_events`), `NotificationEventProcessor.java`, `NotificationApiHandler.java`, `NotificationDatabaseSettingsTest.java`, `NotificationEventProcessorIntegrationTest.java`.
+  - `services/database-integration-tests`: `DatabaseMigrationTest.java` (verifies `public` vs `notification` schema isolation in `inventory_db`).
+  - `docker/postgres/init-databases.sql`, `scripts/postgres/provision-databases.sql`, `compose.yaml`.
+- Verification:
+  - `.\mvnw.cmd -B -ntp clean package` — PASS (exit 0, all 5 Maven modules including PostgreSQL Testcontainers integration tests).
+  - Live Docker Compose (`apex-postgres`, `apex-inventory-service`, `apex-notification-service`) + `node scripts/e2e-smoke.mjs` — PASS (exit 0, 8/8 E2E stages including Outbox -> Notification Lambda -> `notification.notifications` in `inventory_db`).
+  - Terminated all containers and volumes via `docker compose down -v` (`docker ps` empty).

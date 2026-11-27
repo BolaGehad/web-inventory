@@ -51,7 +51,7 @@ services:
     ports:
       - "3000:3000"
     environment:
-      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/notification_db
+      NOTIFICATION_DB_URL: jdbc:postgresql://postgres:5432/inventory_db
       NOTIFICATION_DB_USERNAME: notification_app
       NOTIFICATION_DB_PASSWORD: ${NOTIFICATION_DB_PASSWORD:-LocalNotificationApp123!}
       NOTIFICATION_PORT: "3000"
