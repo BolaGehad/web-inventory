@@ -12,16 +12,22 @@ class DatabaseTargetTest {
         assertDoesNotThrow(() -> DatabaseTarget.forInventory(
                 "jdbc:postgresql://localhost:5432/inventory_db?sslmode=require"));
         assertDoesNotThrow(() -> DatabaseTarget.forNotifications(
-                "jdbc:postgresql://db.internal:5432/notification_db"));
+                "jdbc:postgresql://db.internal:5432/inventory_db"));
     }
 
     @Test
-    void rejectsCrossServiceDatabaseTargets() {
+    void rejectsNonCanonicalDatabaseTargets() {
         IllegalArgumentException exception = assertThrows(
                 IllegalArgumentException.class,
-                () -> DatabaseTarget.forInventory("jdbc:postgresql://localhost:5432/notification_db"));
+                () -> DatabaseTarget.forInventory("jdbc:postgresql://localhost:5432/other_db"));
 
         assertTrue(exception.getMessage().contains("inventory_db"));
+
+        IllegalArgumentException notifException = assertThrows(
+                IllegalArgumentException.class,
+                () -> DatabaseTarget.forNotifications("jdbc:postgresql://localhost:5432/notification_db"));
+
+        assertTrue(notifException.getMessage().contains("inventory_db"));
     }
 
     @Test

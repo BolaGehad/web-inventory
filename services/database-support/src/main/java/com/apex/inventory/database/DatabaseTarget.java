@@ -55,7 +55,7 @@ public record DatabaseTarget(String jdbcUrl, String databaseName) {
     }
 
     public static DatabaseTarget forNotifications(String jdbcUrl) {
-        return new DatabaseTarget(jdbcUrl, "notification_db");
+        return new DatabaseTarget(jdbcUrl, "inventory_db");
     }
 
     public static void requireActualDatabaseName(String actualDatabase, String expectedDatabase) {

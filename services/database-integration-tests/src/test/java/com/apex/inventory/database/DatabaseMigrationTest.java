@@ -46,8 +46,15 @@ class DatabaseMigrationTest {
             statement.execute("CREATE DATABASE legacy_inventory_db OWNER inventory_app");
 
             statement.execute("CREATE ROLE notification_app LOGIN PASSWORD '" + NOTIFICATION_PASSWORD + "'");
-            statement.execute("CREATE DATABASE notification_db OWNER notification_app");
-            statement.execute("REVOKE CONNECT ON DATABASE notification_db FROM PUBLIC");
+            statement.execute("GRANT CONNECT ON DATABASE inventory_db TO notification_app");
+        }
+
+        try (Connection dbAdmin = DriverManager.getConnection(databaseUrl("inventory_db"), ADMIN_USERNAME, ADMIN_PASSWORD);
+             Statement statement = dbAdmin.createStatement()) {
+            statement.execute("REVOKE ALL ON SCHEMA public FROM PUBLIC");
+            statement.execute("GRANT USAGE, CREATE ON SCHEMA public TO inventory_app");
+            statement.execute("CREATE SCHEMA IF NOT EXISTS notification AUTHORIZATION notification_app");
+            statement.execute("ALTER ROLE notification_app IN DATABASE inventory_db SET search_path TO notification");
         }
 
         Flyway.configure()
@@ -70,22 +77,23 @@ class DatabaseMigrationTest {
                 .migrate();
 
         Flyway.configure()
-                .dataSource(databaseUrl("notification_db"), NOTIFICATION_USERNAME, NOTIFICATION_PASSWORD)
+                .dataSource(databaseUrl("inventory_db"), NOTIFICATION_USERNAME, NOTIFICATION_PASSWORD)
+                .schemas("notification")
                 .locations("classpath:db/migration/notification")
                 .load()
                 .migrate();
     }
 
     @Test
-    void eachMigrationSetCreatesTablesOnlyInItsOwningDatabase() throws SQLException {
-        Set<String> inventoryTables = tableNames(INVENTORY_USERNAME, INVENTORY_PASSWORD, "inventory_db");
+    void eachMigrationSetCreatesTablesOnlyInItsOwningSchema() throws SQLException {
+        Set<String> inventoryTables = tableNames(INVENTORY_USERNAME, INVENTORY_PASSWORD, "inventory_db", "public");
         assertTrue(inventoryTables.containsAll(Set.of(
                 "users", "roles", "user_roles", "branches", "user_branches", "categories", "products",
                 "branch_inventory", "stock_movements", "outbox_events")));
         assertFalse(inventoryTables.contains("notifications"));
         assertFalse(inventoryTables.contains("processed_events"));
 
-        Set<String> notificationTables = tableNames(NOTIFICATION_USERNAME, NOTIFICATION_PASSWORD, "notification_db");
+        Set<String> notificationTables = tableNames(NOTIFICATION_USERNAME, NOTIFICATION_PASSWORD, "inventory_db", "notification");
         assertTrue(notificationTables.containsAll(Set.of("notifications", "processed_events")));
         assertFalse(notificationTables.contains("users"));
         assertFalse(notificationTables.contains("products"));
@@ -93,18 +101,20 @@ class DatabaseMigrationTest {
     }
 
     @Test
-    void serviceCredentialsCannotConnectToTheOtherServicesDatabase() {
-        SQLException inventoryDenied = assertThrows(
-                SQLException.class,
-                () -> DriverManager.getConnection(
-                        databaseUrl("notification_db"), INVENTORY_USERNAME, INVENTORY_PASSWORD));
-        assertEquals("42501", inventoryDenied.getSQLState());
+    void serviceCredentialsCannotAccessTheOtherServicesSchema() throws SQLException {
+        try (Connection inv = inventoryConnection(); Statement st = inv.createStatement()) {
+            SQLException inventoryDenied = assertThrows(
+                    SQLException.class,
+                    () -> st.executeQuery("SELECT COUNT(*) FROM notification.notifications"));
+            assertEquals("42501", inventoryDenied.getSQLState());
+        }
 
-        SQLException notificationDenied = assertThrows(
-                SQLException.class,
-                () -> DriverManager.getConnection(
-                        databaseUrl("inventory_db"), NOTIFICATION_USERNAME, NOTIFICATION_PASSWORD));
-        assertEquals("42501", notificationDenied.getSQLState());
+        try (Connection notif = notificationConnection(); Statement st = notif.createStatement()) {
+            SQLException notificationDenied = assertThrows(
+                    SQLException.class,
+                    () -> st.executeQuery("SELECT COUNT(*) FROM public.users"));
+            assertEquals("42501", notificationDenied.getSQLState());
+        }
     }
 
     @Test
@@ -240,7 +250,7 @@ class DatabaseMigrationTest {
              Statement statement = connection.createStatement();
              var result = statement.executeQuery(
                      "SELECT COUNT(*) FROM information_schema.table_constraints "
-                             + "WHERE constraint_schema = 'public' AND constraint_type = 'FOREIGN KEY'")) {
+                             + "WHERE constraint_schema = 'notification' AND constraint_type = 'FOREIGN KEY'")) {
             assertTrue(result.next());
             assertEquals(0, result.getInt(1));
         }
@@ -251,7 +261,7 @@ class DatabaseMigrationTest {
     }
 
     private static Connection notificationConnection() throws SQLException {
-        return DriverManager.getConnection(databaseUrl("notification_db"), NOTIFICATION_USERNAME, NOTIFICATION_PASSWORD);
+        return DriverManager.getConnection(databaseUrl("inventory_db"), NOTIFICATION_USERNAME, NOTIFICATION_PASSWORD);
     }
 
     private static String databaseUrl(String database) {
@@ -306,16 +316,18 @@ class DatabaseMigrationTest {
         }
     }
 
-    private static Set<String> tableNames(String username, String password, String database) throws SQLException {
+    private static Set<String> tableNames(String username, String password, String database, String schema) throws SQLException {
         try (Connection connection = DriverManager.getConnection(databaseUrl(database), username, password);
-             Statement statement = connection.createStatement();
-             var result = statement.executeQuery(
-                     "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'")) {
-            java.util.HashSet<String> names = new java.util.HashSet<>();
-            while (result.next()) {
-                names.add(result.getString(1));
+             var statement = connection.prepareStatement(
+                     "SELECT table_name FROM information_schema.tables WHERE table_schema = ?")) {
+            statement.setString(1, schema);
+            try (var result = statement.executeQuery()) {
+                java.util.HashSet<String> names = new java.util.HashSet<>();
+                while (result.next()) {
+                    names.add(result.getString(1));
+                }
+                return names;
             }
-            return names;
         }
     }
 

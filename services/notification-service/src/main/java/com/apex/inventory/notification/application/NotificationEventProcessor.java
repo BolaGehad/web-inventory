@@ -33,11 +33,11 @@ public class NotificationEventProcessor {
                 String payload = json.writeValueAsString(event.payload());
                 for (UUID recipient : event.recipientUserIds()) {
                     int claimed;
-                    try (var statement = connection.prepareStatement("INSERT INTO processed_events(event_id,recipient_user_id) VALUES(?,?) ON CONFLICT(event_id,recipient_user_id) DO NOTHING")) {
+                    try (var statement = connection.prepareStatement("INSERT INTO notification.processed_events(event_id,recipient_user_id) VALUES(?,?) ON CONFLICT(event_id,recipient_user_id) DO NOTHING")) {
                         statement.setString(1, event.eventId()); statement.setObject(2, recipient); claimed = statement.executeUpdate();
                     }
                     if (claimed == 0) continue;
-                    try (var statement = connection.prepareStatement("INSERT INTO notifications(recipient_user_id,event_id,notification_type,title,message,payload) VALUES(?,?,?,?,?,?::jsonb) ON CONFLICT(event_id,recipient_user_id) DO NOTHING")) {
+                    try (var statement = connection.prepareStatement("INSERT INTO notification.notifications(recipient_user_id,event_id,notification_type,title,message,payload) VALUES(?,?,?,?,?,?::jsonb) ON CONFLICT(event_id,recipient_user_id) DO NOTHING")) {
                         statement.setObject(1, recipient); statement.setString(2, event.eventId()); statement.setString(3, event.status()); statement.setString(4, title); statement.setString(5, message); statement.setString(6, payload); inserted += statement.executeUpdate();
                     }
                 }

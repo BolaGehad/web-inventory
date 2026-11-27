@@ -15,6 +15,7 @@ public final class NotificationDataSourceFactory {
         dataSource.setUrl(settings.jdbcUrl());
         dataSource.setUser(settings.username());
         dataSource.setPassword(settings.password());
+        dataSource.setCurrentSchema("notification");
         return dataSource;
     }
 }

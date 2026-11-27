@@ -26,7 +26,7 @@ class NotificationEventProcessorIntegrationTest {
         var ds = new org.postgresql.ds.PGSimpleDataSource();
         ds.setUrl(POSTGRES.getJdbcUrl()); ds.setUser(POSTGRES.getUsername()); ds.setPassword(POSTGRES.getPassword());
         dataSource = ds;
-        Flyway.configure().dataSource(ds).locations("classpath:db/migration/notification").load().migrate();
+        Flyway.configure().dataSource(ds).schemas("notification").locations("classpath:db/migration/notification").load().migrate();
     }
 
     @Test void idempotentlyCreatesPerRecipientInboxItemsAndScopesApiToTokenSubject() throws Exception {
@@ -69,7 +69,7 @@ class NotificationEventProcessorIntegrationTest {
         return Map.of("rawPath", path, "requestContext", context);
     }
     private static String rowId(UUID recipient, String eventId) throws Exception {
-        try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement("SELECT id FROM notifications WHERE recipient_user_id=? AND event_id=?")) {
+        try (var connection = dataSource.getConnection(); var statement = connection.prepareStatement("SELECT id FROM notification.notifications WHERE recipient_user_id=? AND event_id=?")) {
             statement.setObject(1, recipient); statement.setString(2, eventId); try (var rows = statement.executeQuery()) { assertTrue(rows.next()); return rows.getObject(1).toString(); }
         }
     }
