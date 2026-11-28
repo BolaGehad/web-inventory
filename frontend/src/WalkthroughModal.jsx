@@ -4,7 +4,7 @@ import { ArrowLeftRight, Bell, CheckCircle2, MapPin, Package, ShieldCheck, X } f
 
 const STEPS = [
   {
-    title: 'Welcome to Apex Inventory',
+    title: 'Welcome to Poshinki Inventory System',
     icon: MapPin,
     summary: 'Every stock quantity, movement, and report is scoped to a restaurant branch.',
     points: [

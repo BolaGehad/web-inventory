@@ -1,0 +1,83 @@
+%%  DELIVERABLE 1 — SYSTEM CONTEXT DIAGRAM
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+%%  Covers all nine Sprint 4 feature areas as one coherent system
+
+flowchart TB
+    %% ── ACTORS ──────────────────────────────────────────────
+    SA(["👤 SYSTEM_ADMINISTRATOR\n─────────────────\nFull system access\nUser & role admin\nBranch admin"])
+    IM(["👤 INVENTORY_MANAGER\n─────────────────\nBranch-scoped access\nProduct & stock ops\nReports & dashboard"])
+    IS(["👤 INVENTORY_STAFF\n─────────────────\nBranch-scoped access\nStock operations\nView inventory"])
+
+    %% ── SYSTEM BOUNDARY ──────────────────────────────────────
+    subgraph SYSTEM ["◼  Apex Inventory System  ◼"]
+        direction TB
+
+        subgraph REACT ["🖥  React Web Application  (Browser / SPA)"]
+            direction LR
+            UI_AUTH["Authentication UI\n• Login • Logout\n• Profile • Change Password"]
+            UI_BRANCH["Branch UI\n• Create / Edit Branches\n• Active Branch Selector"]
+            UI_CAT["Catalogue UI\n• Products • Categories\n• Min-Quantity Threshold"]
+            UI_STOCK["Stock UI\n• Stock In / Out / Adjust\n• Movement History"]
+            UI_NOTIF["Notification UI\n• Unread count badge\n• Notification list\n• Mark Read / Resolve"]
+            UI_DASH["Dashboard UI\n• Summary • Valuation\n• Movements • Replenishment\n• Dead Stock"]
+            UI_REPORT["Reports UI\n• Inventory Reports\n• Filters • CSV Export\n• Print / PDF"]
+            UI_ADMIN["User Admin UI\n• Users • Roles\n• Branch Assignments\n• Enable / Disable"]
+            UI_OB["Onboarding UI\n• First-run Walkthrough\n• Replay Walkthrough\n• App Feedback / Errors"]
+        end
+
+        subgraph IMS ["⚙  Inventory Management Service  (Spring Boot)"]
+            direction TB
+            API_AUTH["Authentication API\n• POST /auth/login\n• GET  /auth/me\n• PATCH /auth/me\n• POST /auth/change-password"]
+            API_BRANCH["Branch API\n• CRUD branches\n• Branch membership\n• Active branch context"]
+            API_CAT["Catalogue API\n• Products & Categories\n• Min-quantity threshold"]
+            API_STOCK["Stock API\n• Stock In / Out / Adjust\n• Movement history\n• Atomic outbox write"]
+            API_DASH["Dashboard & Reports API\n• Inventory summary\n• Valuation & trends\n• Replenishment / dead stock\n• CSV / PDF export"]
+            API_ADMIN["User Admin API\n• User CRUD\n• Role assignment\n• Branch membership mgmt"]
+            RBAC["JWT / RBAC\n• Token validation\n• Role enforcement\n• Branch-scope guard"]
+            OUTBOX["Transactional Outbox\n• LOW_STOCK event\n• OUT_OF_STOCK event\n• Atomic with stock update"]
+        end
+
+        subgraph NOTIF_SVC ["λ  Notification Service  (AWS Lambda + API Gateway)"]
+            direction LR
+            N_LAMBDA["Notification Lambda\n• Consumes outbox events\n• Idempotency check\n• Creates notifications\n• Resolves ownership"]
+            N_API["Notification API\n• GET  /notifications\n• GET  /notifications/unread-count\n• POST /notifications/:id/read\n• POST /notifications/:id/resolve"]
+        end
+
+        DB_INV[("🗄 PostgreSQL\n─────────────\npublic schema\n• users / roles\n• branches\n• products / categories\n• branch_inventory\n• stock_movements\n• outbox_events")]
+        DB_NOTIF[("🗄 PostgreSQL\n─────────────\nnotification schema\n• notifications")]
+    end
+
+    %% ── ACTOR → SYSTEM INTERACTIONS ─────────────────────────
+    SA -- "Sign in / Profile / Password change\nUser & role administration\nBranch creation & assignment\nEnable / disable users\nAll reports & dashboard" --> REACT
+    IM -- "Sign in / Profile / Password change\nCreate & manage products\nStock operations (branch-scoped)\nView dashboard & reports\nReceive LOW/OUT_OF_STOCK alerts" --> REACT
+    IS -- "Sign in / Profile / Password change\nStock In / Out / Adjust (branch-scoped)\nView movement history\nReceive LOW/OUT_OF_STOCK alerts" --> REACT
+
+    %% ── REACT → INVENTORY SERVICE ────────────────────────────
+    REACT -- "HTTPS + JWT\nX-Branch-Id header" --> IMS
+
+    %% ── INVENTORY SERVICE → DB ───────────────────────────────
+    IMS -- "SQL (JDBC)" --> DB_INV
+
+    %% ── OUTBOX → LAMBDA ──────────────────────────────────────
+    OUTBOX -- "Async Lambda invocation\n(outbox event payload)" --> N_LAMBDA
+
+    %% ── LAMBDA → NOTIFICATION DB ─────────────────────────────
+    N_LAMBDA -- "SQL (JDBC)" --> DB_NOTIF
+
+    %% ── REACT → NOTIFICATION API ─────────────────────────────
+    REACT -- "HTTPS + JWT" --> N_API
+    N_API -- "SQL (JDBC)" --> DB_NOTIF
+
+    %% ── STYLING ──────────────────────────────────────────────
+    classDef actor fill:#dbeafe,stroke:#1d4ed8,color:#1e3a5f,font-weight:bold
+    classDef ui    fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef api   fill:#fef9c3,stroke:#ca8a04,color:#451a03
+    classDef infra fill:#fdf4ff,stroke:#9333ea,color:#3b0764
+    classDef db    fill:#fff7ed,stroke:#ea580c,color:#431407
+    classDef notif fill:#fce7f3,stroke:#db2777,color:#500724
+
+    class SA,IM,IS actor
+    class UI_AUTH,UI_BRANCH,UI_CAT,UI_STOCK,UI_NOTIF,UI_DASH,UI_REPORT,UI_ADMIN,UI_OB ui
+    class API_AUTH,API_BRANCH,API_CAT,API_STOCK,API_DASH,API_ADMIN,RBAC,OUTBOX api
+    class N_LAMBDA,N_API notif
+    class DB_INV,DB_NOTIF db

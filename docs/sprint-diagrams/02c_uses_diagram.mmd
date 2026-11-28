@@ -1,0 +1,105 @@
+%%  DELIVERABLE 2 — MODULE STRUCTURE DIAGRAM
+%%  Sub-view C: USES DIAGRAM (Logical Module Dependencies)
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+
+flowchart LR
+    %% ── UI MODULES ──────────────────────────────────────────
+    subgraph UI ["Presentation Layer (React)"]
+        direction TB
+        UI1["Authentication UI"]
+        UI2["Branch UI"]
+        UI3["Catalogue UI"]
+        UI4["Stock UI"]
+        UI5["Notification UI"]
+        UI6["Dashboard UI"]
+        UI7["Reports UI"]
+        UI8["User Admin UI"]
+        UI9["Onboarding / UI State"]
+    end
+
+    %% ── API MODULES ─────────────────────────────────────────
+    subgraph API ["API / Application Layer"]
+        direction TB
+        A1["Authentication API"]
+        A2["Branch API"]
+        A3["Catalogue API"]
+        A4["Stock API"]
+        A5["Notification API"]
+        A6["Dashboard & Reports API"]
+        A7["User Admin API"]
+    end
+
+    %% ── DOMAIN MODULES ──────────────────────────────────────
+    subgraph DOM ["Domain / Business Layer"]
+        direction TB
+        D1["Authentication &\nAuthorization"]
+        D2["Branch Management"]
+        D3["Catalogue Management"]
+        D4["Inventory Management"]
+        D5["Notification Management"]
+        D6["Reporting"]
+        D7["User Administration"]
+    end
+
+    %% ── ENTITY MODULES ──────────────────────────────────────
+    subgraph ENT ["Core Entities"]
+        direction TB
+        E1["User / Role"]
+        E2["Branch / BranchMembership"]
+        E3["Product / Category"]
+        E4["BranchInventory / StockMovement"]
+        E5["OutboxEvent"]
+        E6["Notification"]
+    end
+
+    %% ── UI → API ────────────────────────────────────────────
+    UI1 --> A1
+    UI2 --> A2
+    UI3 --> A3
+    UI4 --> A4
+    UI5 --> A5
+    UI6 --> A6
+    UI7 --> A6
+    UI8 --> A7
+    UI9 --> A1
+
+    %% ── API → DOMAIN ────────────────────────────────────────
+    A1 --> D1
+    A2 --> D2
+    A3 --> D3
+    A4 --> D4
+    A5 --> D5
+    A6 --> D6
+    A7 --> D7
+
+    %% ── DOMAIN → ENTITIES ───────────────────────────────────
+    D1 --> E1
+    D2 --> E2
+    D2 --> E1
+    D3 --> E3
+    D4 --> E4
+    D4 --> E3
+    D4 --> E5
+    D5 --> E6
+    D5 --> E5
+    D6 --> E4
+    D6 --> E3
+    D7 --> E1
+    D7 --> E2
+
+    %% ── CROSS-DOMAIN USES ────────────────────────────────────
+    D4 -- "reads branch scope" --> D2
+    D6 -- "reads inventory data" --> D4
+    D7 -- "enforces via RBAC" --> D1
+    A4 -- "RBAC + branch guard" --> D1
+
+    %% ── STYLING ──────────────────────────────────────────────
+    classDef ui    fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef api   fill:#fef9c3,stroke:#ca8a04,color:#451a03
+    classDef dom   fill:#dbeafe,stroke:#2563eb,color:#1e3a5f
+    classDef ent   fill:#fff7ed,stroke:#ea580c,color:#431407
+
+    class UI1,UI2,UI3,UI4,UI5,UI6,UI7,UI8,UI9 ui
+    class A1,A2,A3,A4,A5,A6,A7 api
+    class D1,D2,D3,D4,D5,D6,D7 dom
+    class E1,E2,E3,E4,E5,E6 ent

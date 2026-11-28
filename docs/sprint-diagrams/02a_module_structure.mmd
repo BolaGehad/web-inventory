@@ -1,0 +1,80 @@
+%%  DELIVERABLE 2 — MODULE STRUCTURE DIAGRAM
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+%%  Sub-view A: Module/Layer Structure
+%%  Sub-view B: Class Diagram
+%%  Sub-view C: Uses Diagram
+%%  ─────────────────────────────────────────────────────────
+%%  NOTE: Mermaid renders one diagram per file.
+%%  This file contains SUB-VIEW A — Module/Layer Structure.
+%%  See 02b_class_diagram.mmd and 02c_uses_diagram.mmd for B & C.
+%%  (All three are part of Deliverable 2.)
+
+%%  ── SUB-VIEW A: MODULE / LAYER STRUCTURE ──────────────────
+
+flowchart TB
+    subgraph PL ["PRESENTATION LAYER — React Web Application"]
+        direction LR
+        M_AUTH_UI["Authentication UI\n• Login form\n• Profile page\n• Change Password"]
+        M_DASH_UI["Dashboard UI\n• Inventory Summary\n• Valuation\n• Movement Trend\n• Replenishment\n• Dead Stock"]
+        M_BRANCH_UI["Branch UI\n• Branch list\n• Create / edit branch\n• Active Branch Switcher"]
+        M_CAT_UI["Catalogue UI\n• Category list\n• Product list\n• Add / Edit Product\n• Min-Qty Threshold field"]
+        M_STOCK_UI["Stock UI\n• Stock In / Out / Adjust\n• Target Branch Selector\n• Movement History\n• Status badge"]
+        M_NOTIF_UI["Notification UI\n• Unread count badge\n• Notification list\n• Mark Read / Resolve"]
+        M_REPORT_UI["Reports UI\n• Inventory Reports\n• Date / category filter\n• CSV Export\n• Print / PDF"]
+        M_ADMIN_UI["User Admin UI\n• User list\n• Create / edit user\n• Role assignment\n• Branch memberships\n• Enable / Disable"]
+        M_OB_UI["Onboarding / UI State\n• First-run Walkthrough\n• Replay Walkthrough\n• App-level error handling\n• Loading / empty states"]
+    end
+
+    subgraph AL ["API / APPLICATION LAYER — Inventory Management Service (Spring Boot)"]
+        direction LR
+        M_AUTH_API["Authentication API\n• /auth/login\n• /auth/me (GET/PATCH)\n• /auth/change-password"]
+        M_BRANCH_API["Branch API\n• CRUD /branches\n• /branches/:id/toggle\n• Branch membership endpoints"]
+        M_CAT_API["Catalogue API\n• /categories\n• /products\n• min_quantity support"]
+        M_STOCK_API["Stock API\n• /stock/in /stock/out\n• /stock/adjust\n• /stock/history"]
+        M_NOTIF_API["Notification API (Lambda)\n• /notifications\n• /notifications/unread-count\n• /notifications/:id/read\n• /notifications/:id/resolve"]
+        M_DASH_API["Dashboard & Reports API\n• /dashboard/summary\n• /reports/inventory\n• /reports/export (CSV)"]
+        M_ADMIN_API["User Admin API\n• /admin/users\n• /admin/roles\n• /admin/branch-memberships"]
+    end
+
+    subgraph DL ["DOMAIN / BUSINESS LAYER"]
+        direction LR
+        D_AUTH["Authentication &\nAuthorization\n• Credential validation\n• JWT generation\n• RBAC enforcement\n• Branch-scope guard\n• Profile management"]
+        D_BRANCH["Branch Management\n• Branch lifecycle\n• Membership rules\n• Active branch context\n• X-Branch-Id resolution"]
+        D_CAT["Catalogue Management\n• Product rules\n• Category rules\n• Min-quantity threshold\n• Price validation"]
+        D_INV["Inventory Management\n• Stock operation rules\n• Quantity calculation\n• Threshold transition\n• Outbox event creation\n• Atomic transaction boundary"]
+        D_NOTIF["Notification Management\n• Event consumption\n• Idempotency\n• Notification creation\n• Read / Resolve lifecycle"]
+        D_REPORT["Reporting\n• Dashboard aggregation\n• Movement trend\n• Valuation\n• Dead stock / replenishment\n• CSV generation"]
+        D_ADMIN["User Administration\n• User lifecycle\n• Role assignment\n• Branch membership mgmt\n• Self-demotion guard\n• Password encoding"]
+        D_OB["Application State /\nOnboarding\n• First-run detection\n• Walkthrough steps\n• State persistence (localStorage)"]
+    end
+
+    subgraph IL ["PERSISTENCE / INFRASTRUCTURE LAYER"]
+        direction LR
+        R_PROD["Product / Category\nRepository"]
+        R_BRANCH["Branch\nRepository"]
+        R_MEM["Branch Membership\nRepository"]
+        R_INV["Branch Inventory\nRepository"]
+        R_MOVE["Stock Movement\nRepository"]
+        R_OUTBOX["Outbox\nRepository"]
+        R_NOTIF["Notification\nRepository"]
+        PG[("PostgreSQL\n─────────────\npublic schema\nnotification schema")]
+    end
+
+    %% Layer connections
+    PL --> AL
+    AL --> DL
+    DL --> IL
+    IL --> PG
+
+    %% Styling
+    classDef pres  fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef app   fill:#fef9c3,stroke:#ca8a04,color:#451a03
+    classDef dom   fill:#dbeafe,stroke:#2563eb,color:#1e3a5f
+    classDef infra fill:#fff7ed,stroke:#ea580c,color:#431407
+    classDef db    fill:#fdf4ff,stroke:#9333ea,color:#3b0764
+
+    class M_AUTH_UI,M_DASH_UI,M_BRANCH_UI,M_CAT_UI,M_STOCK_UI,M_NOTIF_UI,M_REPORT_UI,M_ADMIN_UI,M_OB_UI pres
+    class M_AUTH_API,M_BRANCH_API,M_CAT_API,M_STOCK_API,M_NOTIF_API,M_DASH_API,M_ADMIN_API app
+    class D_AUTH,D_BRANCH,D_CAT,D_INV,D_NOTIF,D_REPORT,D_ADMIN,D_OB dom
+    class R_PROD,R_BRANCH,R_MEM,R_INV,R_MOVE,R_OUTBOX,R_NOTIF infra
+    class PG db

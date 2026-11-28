@@ -1,0 +1,126 @@
+%%  DELIVERABLE 2 — MODULE STRUCTURE DIAGRAM
+%%  Sub-view B: CLASS DIAGRAM
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+
+classDiagram
+    direction TB
+
+    %% ── IDENTITY & ACCESS ──────────────────────────────────
+    class User {
+        +UUID id
+        +String email
+        +String displayName
+        +String passwordHash
+        +Boolean enabled
+        +Instant createdAt
+        +findByEmail()
+        +updateDisplayName()
+        +updatePasswordHash()
+    }
+
+    class Role {
+        +UUID id
+        +String name
+        +String description
+    }
+
+    class UserRole {
+        +UUID userId
+        +UUID roleId
+    }
+
+    %% ── BRANCH ─────────────────────────────────────────────
+    class Branch {
+        +UUID id
+        +String name
+        +String location
+        +Boolean active
+        +Instant createdAt
+    }
+
+    class BranchMembership {
+        +UUID userId
+        +UUID branchId
+        +Instant assignedAt
+    }
+
+    %% ── CATALOGUE ──────────────────────────────────────────
+    class Category {
+        +UUID id
+        +String name
+        +String description
+    }
+
+    class Product {
+        +UUID id
+        +UUID categoryId
+        +String name
+        +String sku
+        +BigDecimal unitPrice
+        +String unit
+        +Boolean active
+        +Instant createdAt
+    }
+
+    %% ── INVENTORY ──────────────────────────────────────────
+    class BranchInventory {
+        +UUID productId
+        +UUID branchId
+        +Integer currentQuantity
+        +Integer minimumQuantity
+        +String status
+        +Instant lastUpdated
+        +computeStatus()
+    }
+
+    class StockMovement {
+        +UUID id
+        +UUID productId
+        +UUID branchId
+        +UUID performedBy
+        +String movementType
+        +Integer quantityBefore
+        +Integer quantityAfter
+        +Integer delta
+        +String notes
+        +Instant createdAt
+    }
+
+    %% ── OUTBOX / NOTIFICATION ──────────────────────────────
+    class OutboxEvent {
+        +UUID id
+        +String eventType
+        +String payload
+        +String status
+        +Integer retryCount
+        +Instant createdAt
+        +Instant processedAt
+    }
+
+    class Notification {
+        +UUID id
+        +String eventType
+        +String productName
+        +String branchName
+        +Integer quantity
+        +String status
+        +Boolean readStatus
+        +Boolean resolved
+        +Instant createdAt
+        +markRead()
+        +resolve()
+    }
+
+    %% ── RELATIONSHIPS ──────────────────────────────────────
+    User "1" --> "0..*" UserRole : has
+    Role "1" --> "0..*" UserRole : assigned via
+    User "1" --> "0..*" BranchMembership : member of
+    Branch "1" --> "0..*" BranchMembership : has members
+    Product "many" --> "1" Category : belongs to
+    BranchInventory "many" --> "1" Product : tracks
+    BranchInventory "many" --> "1" Branch : scoped to
+    StockMovement "many" --> "1" Product : records
+    StockMovement "many" --> "1" Branch : at branch
+    StockMovement "many" --> "1" User : performed by
+    BranchInventory ..> OutboxEvent : triggers on threshold
+    OutboxEvent ..> Notification : consumed by Lambda

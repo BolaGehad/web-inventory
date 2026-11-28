@@ -1,0 +1,11 @@
+flowchart LR
+    S1["SEQ 1\nLogin / RBAC /\nBranch Context"]
+    S2["SEQ 2\nProduct + Branch\nInventory Update"]
+    S3["SEQ 3\nThreshold\nNotification"]
+    S4["SEQ 4\nDashboard /\nReport Request"]
+    S5["SEQ 5\nUser / Role /\nBranch Admin"]
+
+    S1 --> S2 --> S3 --> S4 --> S5
+
+    classDef seq fill:#dbeafe,stroke:#2563eb,color:#1e3a5f,font-weight:bold
+    class S1,S2,S3,S4,S5 seq

@@ -1,0 +1,58 @@
+%%  SEQUENCE 4 — DASHBOARD / REPORT REQUEST
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+
+sequenceDiagram
+    autonumber
+    actor User
+    participant RWA as React Web App
+    participant API as Dashboard and Reports API
+    participant SEC as Authorization and Branch Scope
+    participant DB as PostgreSQL
+
+    User->>RWA: Open Dashboard (or Reports tab)\nSelect branch + date period filter
+    RWA->>API: GET /api/v1/dashboard/summary\nAuthorization: Bearer {JWT}\nX-Branch-Id: {branchId}\nQuery: ?from=...&to=...&categoryId=...
+
+    API->>SEC: Validate JWT, extract role + userId
+    SEC->>DB: Verify branchMembership(userId, branchId)
+    DB-->>SEC: Membership result
+
+    alt Not authenticated or JWT invalid
+        SEC-->>API: 401 Unauthorized
+        API-->>RWA: 401 Unauthorized
+        RWA-->>User: Redirect to Login
+    else Unauthorized branch access (no membership)
+        SEC-->>API: 403 Forbidden — not a member of requested branch
+        API-->>RWA: 403 Forbidden
+        RWA-->>User: "You do not have access to this branch"
+    else Authorized
+        SEC-->>API: SecurityContext(userId, role, branchId)
+
+        API->>DB: SELECT products + branch_inventory\nWHERE branchId = ?\n(inventory counts, valuation = qty × unitPrice)
+        DB-->>API: Product inventory rows
+
+        API->>DB: SELECT stock_movements WHERE branchId = ? AND createdAt BETWEEN ? AND ?\nGROUP BY date — movement trend
+        DB-->>API: Movement trend data
+
+        API->>DB: SELECT branch_inventory WHERE status = LOW_STOCK OR OUT_OF_STOCK AND branchId = ?\n(replenishment list)
+        DB-->>API: Replenishment items
+
+        API->>DB: SELECT branch_inventory WHERE lastUpdated < NOW() - INTERVAL '30 days' AND branchId = ?\n(dead stock — no movement)
+        DB-->>API: Dead stock items
+
+        API->>API: Aggregate:\n• totalProducts, totalValue\n• IN_STOCK / LOW_STOCK / OUT_OF_STOCK counts\n• movementTrend[]\n• replenishmentList[]\n• deadStockList[]
+
+        API-->>RWA: 200 OK {summary, valuation, movementTrend,\n replenishment, deadStock}
+        RWA-->>User: Render Dashboard cards + charts
+
+        opt User requests CSV / PDF Export
+            User->>RWA: Click "Export CSV" or "Print / PDF"
+            RWA->>API: GET /api/v1/reports/export?format=csv&branchId=...&from=...&to=...
+            API->>SEC: Re-validate branch scope
+            SEC-->>API: Authorized
+            API->>DB: SELECT full inventory + movements for period
+            DB-->>API: Full dataset
+            API->>API: Generate CSV rows / PDF document
+            API-->>RWA: 200 OK Content-Type text/csv or application/pdf\nContent-Disposition attachment (filename=report.csv)
+            RWA-->>User: Browser download triggered
+        end
+    end

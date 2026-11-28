@@ -1,0 +1,75 @@
+%%  SEQUENCE 3 — THRESHOLD NOTIFICATION (Outbox → Lambda → UI)
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+
+sequenceDiagram
+    autonumber
+    participant IMS as Inventory Management Service
+    participant DB_INV as PostgreSQL (public schema)
+    participant DISP as Outbox Dispatcher
+    participant LAMBDA as Notification Lambda
+    participant DB_NOTIF as PostgreSQL (notification schema)
+    participant AGW as Notification API (API Gateway)
+    participant RWA as React Web App
+    actor User
+
+    %% ── ATOMIC PHASE (from Sequence 2) ──────────────────────
+    Note over IMS,DB_INV: Stock operation committed (see Sequence 2)
+    IMS->>DB_INV: [COMMITTED] outbox_events record\n{id, eventType=LOW_STOCK|OUT_OF_STOCK,\n payload={productId, branchId, qty},\n status=PENDING}
+
+    %% ── DISPATCHER POLL LOOP ────────────────────────────────
+    loop Dispatcher poll (every N seconds)
+        DISP->>DB_INV: SELECT outbox_events WHERE status=PENDING LIMIT 10 FOR UPDATE SKIP LOCKED
+        DB_INV-->>DISP: [OutboxEvent]
+
+        alt No pending events
+            DISP->>DISP: Sleep until next poll interval
+        else Events found
+            DISP->>DB_INV: UPDATE outbox_events SET status=PROCESSING WHERE id=?
+            DISP->>LAMBDA: Async invoke with event payload\n{eventId, eventType, productId, branchId, qty}
+
+            %% ── LAMBDA PROCESSING ───────────────────────────
+            LAMBDA->>DB_NOTIF: SELECT notifications WHERE sourceEventId = ? (idempotency check)
+
+            alt Duplicate event (already processed)
+                DB_NOTIF-->>LAMBDA: Existing notification found
+                LAMBDA->>LAMBDA: Discard — idempotent, no duplicate created
+                LAMBDA-->>DISP: ACK (already processed)
+                DISP->>DB_INV: UPDATE outbox_events SET status=DONE WHERE id=?
+            else New event
+                DB_NOTIF-->>LAMBDA: No existing notification
+                LAMBDA->>DB_INV: SELECT product name + branch name WHERE ids = ?
+                DB_INV-->>LAMBDA: {productName, branchName}
+                LAMBDA->>DB_NOTIF: INSERT INTO notifications\n{id, sourceEventId, eventType,\n productName, branchName, quantity,\n status=UNREAD, resolved=false, createdAt}
+                DB_NOTIF-->>LAMBDA: Notification persisted
+                LAMBDA-->>DISP: ACK success
+                DISP->>DB_INV: UPDATE outbox_events SET status=DONE WHERE id=?
+            end
+
+            opt Lambda fails (error / timeout)
+                DISP->>DB_INV: UPDATE outbox_events\nSET status=PENDING, retryCount=retryCount+1\nWHERE id=? AND retryCount < maxRetries
+                Note over DISP: Will retry on next poll cycle
+            end
+        end
+    end
+
+    %% ── USER READS NOTIFICATIONS ────────────────────────────
+    User->>RWA: Open notification panel
+    RWA->>AGW: GET /api/notifications\nAuthorization: Bearer {JWT}
+    AGW->>DB_NOTIF: SELECT notifications WHERE userId=? ORDER BY createdAt DESC
+    DB_NOTIF-->>AGW: Notification[]
+    AGW-->>RWA: 200 OK {notifications[], unreadCount}
+    RWA-->>User: Render notifications with unread badge
+
+    User->>RWA: Click "Mark as Read"
+    RWA->>AGW: POST /api/notifications/{id}/read
+    AGW->>DB_NOTIF: UPDATE notifications SET readStatus=true WHERE id=?
+    DB_NOTIF-->>AGW: Updated
+    AGW-->>RWA: 200 OK
+    RWA-->>User: Notification marked read (badge count decremented)
+
+    User->>RWA: Click "Resolve"
+    RWA->>AGW: POST /api/notifications/{id}/resolve
+    AGW->>DB_NOTIF: UPDATE notifications SET resolved=true WHERE id=?
+    DB_NOTIF-->>AGW: Updated
+    AGW-->>RWA: 200 OK
+    RWA-->>User: Notification resolved and archived
