@@ -1,0 +1,84 @@
+%%  SEQUENCE 5 — USER / ROLE / BRANCH ADMINISTRATION
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+
+sequenceDiagram
+    autonumber
+    actor SYSADMIN as SYSTEM_ADMINISTRATOR
+    participant RWA as React Web App
+    participant API as User Administration API
+    participant AUTH as Authorization
+    participant DB as PostgreSQL
+
+    SYSADMIN->>RWA: Navigate to User Management
+    RWA->>API: GET /api/v1/admin/users\nAuthorization: Bearer {JWT}
+    API->>AUTH: Validate JWT + require role = SYSTEM_ADMINISTRATOR
+    AUTH-->>API: Authorized
+
+    API->>DB: SELECT users JOIN user_roles JOIN roles\nORDER BY createdAt DESC
+    DB-->>API: User list with roles
+    API-->>RWA: 200 OK {users[]}
+    RWA-->>SYSADMIN: Render user list table
+
+    %% ── CREATE OR EDIT USER ──────────────────────────────────
+    SYSADMIN->>RWA: Click "Create User" (or edit existing)\nFill displayName, email, password, role, branches
+    RWA->>API: POST /api/v1/admin/users\n{displayName, email, password, roleId, branchIds[]}\nAuthorization: Bearer {JWT}
+
+    API->>AUTH: Validate JWT + require SYSTEM_ADMINISTRATOR role
+    AUTH-->>API: Authorized
+
+    API->>API: Validate inputs\n(email format, password strength, role exists)
+
+    alt Validation failure
+        API-->>RWA: 400 Bad Request {errors[]}
+        RWA-->>SYSADMIN: Inline field validation errors
+    else Email already taken
+        API->>DB: SELECT user WHERE email = ?
+        DB-->>API: Existing user found
+        API-->>RWA: 409 Conflict — "Email already in use"
+        RWA-->>SYSADMIN: "A user with this email already exists"
+    else Valid
+        API->>API: BCrypt encode password → {bcrypt}hash
+        API->>DB: BEGIN TRANSACTION
+        API->>DB: INSERT INTO users {id, email, displayName, passwordHash, enabled=true}
+        DB-->>API: userId
+
+        API->>DB: INSERT INTO user_roles {userId, roleId}
+        DB-->>API: Role assigned
+
+        loop For each selected branchId
+            API->>DB: INSERT INTO branch_memberships {userId, branchId, assignedAt}
+        end
+        DB-->>API: Memberships persisted
+
+        Note over API,DB: Self-demotion guard (edit path only)
+        alt Editing own account — removing SYSTEM_ADMINISTRATOR role
+            API->>DB: SELECT COUNT(*) FROM user_roles WHERE roleId = SYSTEM_ADMINISTRATOR
+            DB-->>API: adminCount
+            alt Only one admin remaining (self)
+                API->>DB: ROLLBACK
+                API-->>RWA: 422 Unprocessable — "Cannot remove the last system administrator"
+                RWA-->>SYSADMIN: "At least one System Administrator must remain"
+            else Other admins exist
+                API->>DB: COMMIT
+            end
+        else Normal commit
+            API->>DB: COMMIT TRANSACTION
+        end
+
+        API->>DB: SELECT updated user + roles + memberships
+        DB-->>API: Full user record
+        API-->>RWA: 201 Created (or 200 OK on edit) {user}
+        RWA-->>SYSADMIN: "User saved successfully"\nRender updated user in list
+    end
+
+    %% ── ENABLE / DISABLE ─────────────────────────────────────
+    opt Administrator enables or disables a user
+        SYSADMIN->>RWA: Click "Enable" / "Disable" on a user row
+        RWA->>API: POST /api/v1/admin/users/{id}/toggle-enabled
+        API->>AUTH: Validate JWT + SYSTEM_ADMINISTRATOR
+        AUTH-->>API: Authorized
+        API->>DB: UPDATE users SET enabled = NOT enabled WHERE id = ?
+        DB-->>API: Updated
+        API-->>RWA: 200 OK {userId, enabled}
+        RWA-->>SYSADMIN: User row reflects new enabled state
+    end

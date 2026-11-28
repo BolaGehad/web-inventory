@@ -1,0 +1,65 @@
+%%  SEQUENCE 2 — PRODUCT + BRANCH INVENTORY UPDATE (STOCK OPERATION)
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+
+sequenceDiagram
+    autonumber
+    actor AuthUser as Authorized User
+    participant RWA as React Web App
+    participant API as Inventory API
+    participant SEC as RBAC + Branch Guard
+    participant SVC as Stock Service
+    participant DB as PostgreSQL
+
+    AuthUser->>RWA: Select active branch from Branch Switcher
+    RWA->>RWA: Store branchId in localStorage\nSet X-Branch-Id header for all requests
+
+    AuthUser->>RWA: Select product, enter qty + notes → Submit stock operation
+    RWA->>API: POST /api/v1/stock/in  {productId, quantity, notes}\nAuthorization: Bearer {JWT}\nX-Branch-Id: {branchId}
+
+    API->>SEC: Validate JWT, extract role + userId
+    SEC->>SEC: Check role permits stock operation\n(INVENTORY_MANAGER or INVENTORY_STAFF)
+    SEC->>DB: Verify branchMembership(userId, branchId)
+    DB-->>SEC: Membership confirmed
+
+    alt Unauthorized or not a branch member
+        SEC-->>API: 403 Forbidden
+        API-->>RWA: 403 Forbidden
+        RWA-->>AuthUser: "Access denied for this branch"
+    else Authorized
+        SEC-->>API: Inject SecurityContext
+        API->>SVC: applyStockIn(branchId, productId, qty, notes, userId)
+
+        SVC->>DB: BEGIN TRANSACTION
+        SVC->>DB: SELECT product WHERE id = ? (validate exists + active)
+        DB-->>SVC: Product record
+
+        alt Product not found or inactive
+            SVC->>DB: ROLLBACK
+            SVC-->>API: ProductNotFoundException
+            API-->>RWA: 404 Not Found
+            RWA-->>AuthUser: "Product not found"
+        else Product valid
+            SVC->>DB: SELECT branch_inventory FOR UPDATE\nWHERE productId = ? AND branchId = ?
+            DB-->>SVC: BranchInventory {currentQty, minimumQty, status}
+            SVC->>SVC: newQty = currentQty + delta
+
+            alt Stock out / adjust causes negative quantity
+                SVC->>DB: ROLLBACK
+                SVC-->>API: NegativeInventoryException
+                API-->>RWA: 422 Unprocessable Entity
+                RWA-->>AuthUser: "Insufficient stock for this operation"
+            else Quantity valid
+                SVC->>SVC: newStatus = computeStatus(newQty, minimumQty)\n  newQty == 0  → OUT_OF_STOCK\n  newQty <= minimumQty → LOW_STOCK\n  else → IN_STOCK
+                SVC->>DB: UPDATE branch_inventory\nSET currentQty = newQty, status = newStatus
+                SVC->>DB: INSERT INTO stock_movements\n{productId, branchId, userId, type, before, after, delta, notes}
+                SVC->>SVC: Threshold transition changed?
+                opt Status changed to LOW_STOCK or OUT_OF_STOCK
+                    SVC->>DB: INSERT INTO outbox_events\n{eventType, payload{productId,branchId,newStatus}, status=PENDING}
+                end
+                SVC->>DB: COMMIT TRANSACTION
+                SVC-->>API: StockResult {newQty, newStatus, movementId}
+                API-->>RWA: 200 OK {quantity, status, movementId}
+                RWA-->>AuthUser: "Stock updated ✓" + status badge
+            end
+        end
+    end

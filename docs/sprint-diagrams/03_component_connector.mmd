@@ -1,0 +1,127 @@
+%%  DELIVERABLE 3 — COMPONENT & CONNECTOR (C&C) STRUCTURE
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+%%  Runtime architecture — components and their communication channels
+
+flowchart TB
+    %% ── CLIENT ──────────────────────────────────────────────
+    subgraph CLIENT ["🌐 Client — Browser"]
+        RWA["React Web Application\n─────────────────────\nAuthentication UI\nBranch UI  |  Catalogue UI\nStock UI   |  Notification UI\nDashboard UI  |  Reports UI\nUser Admin UI | Onboarding UI"]
+    end
+
+    %% ── INVENTORY MANAGEMENT SERVICE ────────────────────────
+    subgraph IMS ["⚙  Inventory Management Service  (Spring Boot · Port 8080)"]
+        direction TB
+
+        subgraph SECURITY ["Security / RBAC Filter Chain"]
+            JWT_FILTER["JWT Token Validation\n• Verify signature\n• Extract claims\n• Inject SecurityContext"]
+            RBAC["Role-based Access Control\n• SYSTEM_ADMINISTRATOR\n• INVENTORY_MANAGER\n• INVENTORY_STAFF"]
+            BRANCH_GUARD["Branch Scope Guard\n• Resolve X-Branch-Id\n• Verify membership\n• Inject branch context"]
+        end
+
+        subgraph CONTROLLERS ["REST Controllers"]
+            C_AUTH["AuthenticationController\nPOST /auth/login\nGET  /auth/me\nPATCH /auth/me\nPOST /auth/change-password"]
+            C_BRANCH["BranchController\nGET/POST/PUT /branches\nPOST /branches/:id/toggle\nPOST /branches/:id/members"]
+            C_CAT["CatalogueController\nCRUD /categories\nCRUD /products"]
+            C_STOCK["StockController\nPOST /stock/in\nPOST /stock/out\nPOST /stock/adjust\nGET  /stock/history"]
+            C_DASH["DashboardController\nGET /dashboard/summary\nGET /reports/inventory\nGET /reports/export"]
+            C_ADMIN["UserAdminController\nCRUD /admin/users\nGET /admin/roles\nCRUD /admin/branch-memberships"]
+        end
+
+        subgraph SERVICES ["Domain Services"]
+            S_AUTH["InventoryAuthenticationService\n• verifyCredentials()\n• generateJWT()\n• profile() / updateProfile()\n• changePassword()"]
+            S_BRANCH["BranchService\n• createBranch()\n• toggleActive()\n• resolveBranchContext()"]
+            S_CAT["CatalogueService\n• createProduct()\n• updateProduct()\n• threshold validation"]
+            S_STOCK["StockService\n• applyMovement()\n• calculateThreshold()\n• writeOutboxEvent()\n────── ATOMIC TX BOUNDARY ──────\nINVENTORY + MOVEMENT + OUTBOX"]
+            S_DASH["DashboardService\n• summaryQuery()\n• movementTrend()\n• deadStockQuery()\n• replenishmentQuery()"]
+            S_ADMIN["UserAdminService\n• createUser()\n• assignRole()\n• manageMemberships()\n• selfDemotionGuard()"]
+        end
+
+        subgraph REPOS ["Repositories (JDBC / JPA)"]
+            R_USER["User Repository"]
+            R_BRANCH["Branch Repository"]
+            R_CAT["Product / Category Repository"]
+            R_INV["Branch Inventory Repository"]
+            R_MOVE["Stock Movement Repository"]
+            R_OUT["Outbox Repository"]
+        end
+
+        DISPATCHER["Outbox Dispatcher\n• Polls pending outbox events\n• Claims event (status=PROCESSING)\n• Invokes Notification Lambda\n• Marks DONE / FAILED + retry"]
+    end
+
+    %% ── NOTIFICATION SERVICE ────────────────────────────────
+    subgraph NSVC ["λ  Notification Service"]
+        direction LR
+        N_LAMBDA["Notification Lambda\n• Parse stock event\n• Idempotency check\n• Create Notification record\n• Determine recipients"]
+        N_API["Notification API\n(API Gateway + Lambda handler)\n• GET  /notifications\n• GET  /notifications/unread-count\n• POST /notifications/:id/read\n• POST /notifications/:id/resolve"]
+        R_NOTIF["Notification Repository"]
+    end
+
+    %% ── DATABASES ───────────────────────────────────────────
+    DB_INV[("🗄 PostgreSQL\npublic schema\n─────────────\nusers / roles\nbranches\nproducts / categories\nbranch_inventory\nstock_movements\noutbox_events")]
+    DB_NOTIF[("🗄 PostgreSQL\nnotification schema\n─────────────\nnotifications")]
+
+    %% ── CONNECTORS ──────────────────────────────────────────
+
+    %% Client → IMS
+    RWA -- "HTTPS + Bearer JWT\nX-Branch-Id header" --> JWT_FILTER
+    JWT_FILTER --> RBAC
+    RBAC --> BRANCH_GUARD
+    BRANCH_GUARD --> CONTROLLERS
+
+    %% Client → Notification API
+    RWA -- "HTTPS + Bearer JWT" --> N_API
+
+    %% Controllers → Services
+    C_AUTH --> S_AUTH
+    C_BRANCH --> S_BRANCH
+    C_CAT --> S_CAT
+    C_STOCK --> S_STOCK
+    C_DASH --> S_DASH
+    C_ADMIN --> S_ADMIN
+
+    %% Services → Repositories
+    S_AUTH --> R_USER
+    S_BRANCH --> R_BRANCH
+    S_CAT --> R_CAT
+    S_STOCK --> R_INV
+    S_STOCK --> R_MOVE
+    S_STOCK -- "atomic write" --> R_OUT
+    S_DASH --> R_INV
+    S_DASH --> R_MOVE
+    S_DASH --> R_CAT
+    S_ADMIN --> R_USER
+    S_ADMIN --> R_BRANCH
+
+    %% Repositories → DB
+    R_USER --> DB_INV
+    R_BRANCH --> DB_INV
+    R_CAT --> DB_INV
+    R_INV --> DB_INV
+    R_MOVE --> DB_INV
+    R_OUT --> DB_INV
+
+    %% Outbox → Lambda (async)
+    DISPATCHER -- "polls outbox_events\n(SQL)" --> DB_INV
+    DISPATCHER -- "async Lambda invocation\n(HTTP/SDK)" --> N_LAMBDA
+
+    %% Notification Lambda → DB
+    N_LAMBDA --> R_NOTIF
+    N_API --> R_NOTIF
+    R_NOTIF --> DB_NOTIF
+
+    %% Styling
+    classDef client  fill:#ecfdf5,stroke:#059669,color:#064e3b,font-weight:bold
+    classDef sec     fill:#fce7f3,stroke:#db2777,color:#500724
+    classDef ctrl    fill:#fef9c3,stroke:#ca8a04,color:#451a03
+    classDef svc     fill:#dbeafe,stroke:#2563eb,color:#1e3a5f
+    classDef repo    fill:#f0fdf4,stroke:#16a34a,color:#14532d
+    classDef notif   fill:#fdf4ff,stroke:#9333ea,color:#3b0764
+    classDef db      fill:#fff7ed,stroke:#ea580c,color:#431407
+
+    class RWA client
+    class JWT_FILTER,RBAC,BRANCH_GUARD sec
+    class C_AUTH,C_BRANCH,C_CAT,C_STOCK,C_DASH,C_ADMIN ctrl
+    class S_AUTH,S_BRANCH,S_CAT,S_STOCK,S_DASH,S_ADMIN,DISPATCHER svc
+    class R_USER,R_BRANCH,R_CAT,R_INV,R_MOVE,R_OUT repo
+    class N_LAMBDA,N_API,R_NOTIF notif
+    class DB_INV,DB_NOTIF db

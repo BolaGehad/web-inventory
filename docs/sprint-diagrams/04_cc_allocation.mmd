@@ -1,0 +1,119 @@
+%%  DELIVERABLE 4 — UNIFIED C&C + ALLOCATION / DEPLOYMENT DIAGRAM
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+%%  Combines runtime components with physical/cloud deployment nodes
+
+flowchart TB
+    %% ── USER ACTORS ─────────────────────────────────────────
+    subgraph USERS ["👥 Users"]
+        direction LR
+        SA(["SYSTEM_ADMINISTRATOR"])
+        IM(["INVENTORY_MANAGER"])
+        IS(["INVENTORY_STAFF"])
+    end
+
+    %% ── CLIENT NODE ─────────────────────────────────────────
+    subgraph BROWSER ["🖥  Client Node — User's Browser"]
+        SPA["React Web Application (SPA)\n────────────────────────────\nAuthentication UI\nBranch UI  |  Catalogue UI\nStock UI   |  Dashboard UI\nNotification UI  |  Reports UI\nUser Admin UI | Onboarding UI\n────────────────────────────\nLocal State: JWT token\nLocal State: active branch\nLocal State: walkthrough step"]
+    end
+
+    %% ── EDGE / CDN LAYER ─────────────────────────────────────
+    subgraph CDN ["☁  AWS CloudFront  (Edge / CDN)"]
+        direction LR
+        CF_SPA["Static Asset Origin\nS3 Bucket → React SPA\n(HTML / JS / CSS)"]
+        CF_API["API Routing\n/api/v1/*  →  Inventory Service\n/api/notifications/*  →  API Gateway"]
+    end
+
+    %% ── APPLICATION SERVER ───────────────────────────────────
+    subgraph APP_SERVER ["⚙  Application Server  (EC2 / Container)"]
+        direction TB
+        subgraph IMS_RT ["Inventory Management Service Runtime  :8080"]
+            direction TB
+            FILTER["JWT / RBAC / Branch-Scope Filter Chain"]
+            CTRL["REST Controllers\n(Auth · Branch · Catalogue · Stock\n Dashboard · Reports · User Admin)"]
+            SVC["Domain Services\n(Auth · Branch · Catalogue · Inventory\n Dashboard · Reporting · User Admin)"]
+            TX["⬛ Atomic Transaction Boundary\nStock update + Stock Movement + Outbox Event\n(single JDBC transaction)"]
+            DISPATCHER["Outbox Dispatcher\n(scheduled poller)"]
+        end
+    end
+
+    %% ── NOTIFICATION LAYER ───────────────────────────────────
+    subgraph NOTIF_LAYER ["λ  AWS Serverless — Notification Service"]
+        direction LR
+        subgraph AGW ["API Gateway"]
+            ROUTE_N["/api/notifications/*\nHTTPS endpoint"]
+        end
+        subgraph LAMBDA ["AWS Lambda Functions"]
+            L_PROC["Stock Alert Processor Lambda\n• Parse outbox event\n• Idempotency check\n• Persist notification\n• Determine recipients"]
+            L_API["Notification API Lambda\n• GET  /notifications\n• GET  /notifications/unread-count\n• POST /notifications/:id/read\n• POST /notifications/:id/resolve"]
+        end
+    end
+
+    %% ── DATABASE TIER ────────────────────────────────────────
+    subgraph DB_TIER ["🗄  Database Tier  (PostgreSQL Server)"]
+        direction LR
+        subgraph INV_DB ["inventory_db  (public schema)"]
+            T1["users · user_roles · roles"]
+            T2["branches · branch_memberships"]
+            T3["categories · products"]
+            T4["branch_inventory  (qty · min_qty · status)"]
+            T5["stock_movements"]
+            T6["outbox_events"]
+        end
+        subgraph NOTIF_DB ["notification_db  (notification schema)"]
+            T7["notifications"]
+        end
+    end
+
+    %% ── CONNECTORS ──────────────────────────────────────────
+
+    %% User → Browser
+    USERS -- "HTTPS browser session" --> BROWSER
+
+    %% Browser → CloudFront
+    SPA -- "HTTPS requests" --> CDN
+
+    %% CloudFront → Static / API
+    CF_SPA -- "Serve React SPA\n(HTML/JS/CSS from S3)" --> SPA
+    CF_API -- "HTTPS + Bearer JWT\nX-Branch-Id header" --> FILTER
+
+    %% SPA → Notification API (via CloudFront → API Gateway)
+    SPA -- "HTTPS + Bearer JWT\n/api/notifications/*" --> ROUTE_N
+
+    %% IMS internal
+    FILTER --> CTRL
+    CTRL --> SVC
+    SVC --> TX
+    TX -- "JDBC SQL · public schema" --> INV_DB
+
+    %% Outbox dispatcher → Lambda
+    DISPATCHER -- "polls outbox_events" --> T6
+    DISPATCHER -- "async invocation\n(AWS SDK / HTTP)" --> L_PROC
+
+    %% Notification Lambda → Notification DB
+    L_PROC -- "JDBC SQL · notification schema" --> T7
+
+    %% API Gateway → Notification API Lambda
+    ROUTE_N --> L_API
+    L_API -- "JDBC SQL · notification schema" --> T7
+
+    %% ── NETWORK BOUNDARY NOTES ───────────────────────────────
+    subgraph NET_PUBLIC ["🌐 Public Internet"]
+        direction LR
+    end
+
+    %% Styling
+    classDef actor   fill:#dbeafe,stroke:#1d4ed8,color:#1e3a5f,font-weight:bold
+    classDef client  fill:#ecfdf5,stroke:#059669,color:#064e3b
+    classDef cdn     fill:#fef9c3,stroke:#ca8a04,color:#451a03
+    classDef app     fill:#dbeafe,stroke:#2563eb,color:#1e3a5f
+    classDef notif   fill:#fdf4ff,stroke:#9333ea,color:#3b0764
+    classDef db      fill:#fff7ed,stroke:#ea580c,color:#431407
+    classDef tx      fill:#fce7f3,stroke:#db2777,color:#500724,font-weight:bold
+
+    class SA,IM,IS actor
+    class SPA client
+    class CF_SPA,CF_API cdn
+    class FILTER,CTRL,SVC,DISPATCHER app
+    class TX tx
+    class ROUTE_N,L_PROC,L_API notif
+    class T1,T2,T3,T4,T5,T6,T7 db

@@ -1,0 +1,62 @@
+%%  SEQUENCE 1 — LOGIN / RBAC / BRANCH CONTEXT
+%%  Sprint 4 · Apex Inventory Smart Inventory Management System
+
+sequenceDiagram
+    autonumber
+    actor User
+    participant RWA as React Web App
+    participant API as Inventory API
+    participant AUTH as Authentication & RBAC
+    participant DB as PostgreSQL
+
+    %% ── HAPPY PATH ──────────────────────────────────────────
+    User->>RWA: Enter email + password → Submit login
+    RWA->>API: POST /api/v1/auth/login {email, password}
+    API->>AUTH: validateCredentials(email, password)
+    AUTH->>DB: SELECT user + passwordHash WHERE email = ?
+    DB-->>AUTH: User record + hashed password
+
+    alt User not found
+        AUTH-->>API: UserNotFoundException
+        API-->>RWA: 401 Unauthorized – invalid credentials
+        RWA-->>User: "Invalid email or password"
+    else User disabled
+        AUTH-->>API: UserDisabledException
+        API-->>RWA: 403 Forbidden – account disabled
+        RWA-->>User: "Your account has been disabled"
+    else Credentials valid
+        AUTH->>DB: SELECT roles WHERE userId = ?
+        DB-->>AUTH: [SYSTEM_ADMINISTRATOR | INVENTORY_MANAGER | INVENTORY_STAFF]
+        AUTH->>DB: SELECT branchMemberships WHERE userId = ?
+        DB-->>AUTH: [branchId, ...] accessible branches
+        AUTH->>AUTH: generateJWT(userId, roles, branchIds, exp)
+        AUTH-->>API: JWT access token
+        API-->>RWA: 200 OK {token, user{id, displayName, roles}}
+        RWA->>RWA: Store JWT in memory/localStorage\nStore active branch in localStorage
+        RWA-->>User: Redirect to Dashboard
+    end
+
+    %% ── ACCESSING A PROTECTED RESOURCE ──────────────────────
+    Note over User,DB: Subsequent protected request with active branch context
+    User->>RWA: Navigate to Stock Operations
+    RWA->>API: GET /api/v1/stock/history\nAuthorization: Bearer {JWT}\nX-Branch-Id: {branchId}
+    API->>AUTH: JWT filter — verify signature + expiry
+    AUTH->>AUTH: Extract userId, roles from claims
+
+    alt JWT invalid or expired
+        AUTH-->>API: 401 Unauthorized
+        API-->>RWA: 401 Unauthorized
+        RWA-->>User: Redirect to Login
+    else Role insufficient
+        AUTH-->>API: 403 Forbidden
+        API-->>RWA: 403 Forbidden
+        RWA-->>User: "Access denied"
+    else Authorized
+        AUTH->>DB: Verify branchMembership(userId, branchId)
+        DB-->>AUTH: Membership confirmed
+        AUTH-->>API: SecurityContext injected (userId, role, branchId)
+        API->>DB: SELECT movements WHERE branchId = ? ORDER BY createdAt DESC
+        DB-->>API: StockMovement[]
+        API-->>RWA: 200 OK {movements[]}
+        RWA-->>User: Render movement history
+    end
