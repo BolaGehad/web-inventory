@@ -33,4 +33,21 @@ describe('Apex Inventory frontend', () => {
     await api('/products');
     expect(fetch).toHaveBeenCalledWith('/api/v1/products', expect.objectContaining({ headers: expect.objectContaining({ 'X-Branch-Id': 'branch-1' }) }));
   });
+
+  it('renders live report values from the selected branch API context', async () => {
+    sessionStorage.setItem('apex.accessToken', 'test-jwt');
+    sessionStorage.setItem('apex.branchId', 'branch-1');
+    sessionStorage.setItem('apex.user', JSON.stringify({ id: 'user-1', email: 'manager@example.test', roles: ['INVENTORY_MANAGER'] }));
+    const report = { days: 30, deadStockDays: 60, inventoryValue: 10, deadStockValue: 0,
+      summary: { totalProducts: 1, lowStockProducts: 1, outOfStockProducts: 0 },
+      movementTrend: [{ period: '2026-11-25T00:00:00Z', inbound: 4, outbound: 0 }],
+      valuationByCategory: [{ categoryId: 'cat-1', categoryName: 'Pantry', skuCount: 1, valuation: 10 }],
+      replenishment: [{ branchId: 'branch-1', productId: 'p-1', branchCode: 'MAIN', productName: 'Flour', sku: 'FLR-1', categoryName: 'Pantry', quantityOnHand: 4, minimumQuantity: 5, reorderQuantity: 1, status: 'LOW_STOCK' }], deadStock: [] };
+    vi.stubGlobal('fetch', vi.fn().mockImplementation(url => Promise.resolve({ ok: true, status: 200, json: async () => String(url).includes('/branches') ? [{ id: 'branch-1', name: 'Main', code: 'MAIN', active: true }] : report })));
+    render(<MemoryRouter initialEntries={['/reports']}><App /></MemoryRouter>);
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Reports' })).toBeTruthy());
+    expect(await screen.findByText('Flour')).toBeTruthy();
+    expect(screen.getAllByText('Pantry').length).toBe(2);
+    expect(fetch).toHaveBeenCalledWith('/api/v1/reports?days=30&bucket=day&deadStockDays=60', expect.objectContaining({ headers: expect.objectContaining({ 'X-Branch-Id': 'branch-1' }) }));
+  });
 });
